@@ -749,8 +749,13 @@ static void emp_dec(u8 x, u8 y);
 static u8 wx0, wy0;                               // the 32x32-cell window of the world that BG0 / BG2 currently hold
 static u8 inwin(u8 x, u8 y) { return (u8)(x - wx0) < 32 && (u8)(y - wy0) < 32; }
 static void draw_dec(u8 x, u8 y) {
-  if (emode) { emp_dec(x, y); return; }
   u16 t = 0; u8 i, p;
+  if (!inwin(x, y)) return;
+  if (x >= W || y >= H) {
+    BGMAP2[(y & 31) * 32 + (x & 31)] = 0;
+    return;
+  }
+  if (emode) { emp_dec(x, y); return; }
   for (i = 0; i < 2; i++)
     if (dist(x, nestx[i]) <= 1 && dist(y, nesty[i]) <= 1) t = (u16)(DEC + 4 + (y + 1 - nesty[i]) * 3 + (x + 1 - nestx[i]));
   if (!t) {
@@ -759,7 +764,7 @@ static void draw_dec(u8 x, u8 y) {
     else if (!O(O_TRAILS) && p > 150) t = DEC + 3;
     else if (!O(O_TRAILS) && p > 50) t = DEC + 2;
   }
-  if (inwin(x, y)) BGMAP2[(y & 31) * 32 + (x & 31)] = t ? (u16)(t | (12 << 12)) : 0;
+  BGMAP2[(y & 31) * 32 + (x & 31)] = t ? (u16)(t | (12 << 12)) : 0;
 }
 static u8 sstate(u8 h, s8 x, s8 y) {              // how one side of a cell at level h looks: 0 plain, 1 step / shore, 2 cliff
   u8 n;
@@ -771,8 +776,18 @@ static u8 sstate(u8 h, s8 x, s8 y) {              // how one side of a cell at l
 }
 static void floor_changed(u8 x, u8 y);           // update a changed cell only when the first-person floor is active
 static void draw_cell(u8 x, u8 y) {
-  u8 h = hgt[y][x]; u16 c;
+  u8 h; u16 c;
   if (!inwin(x, y)) return;
+  /* The tile ring is wider/taller than the visible map. At a right or
+     bottom edge it includes padding outside the actual world. Never
+     read stale cells or row 96 from the world arrays, including the
+     two extra trail-refresh rows and camera shake. */
+  if (x >= W || y >= H) {
+    BGMAP0[(y & 31) * 32 + (x & 31)] = (u16)(TB | (11 << 12));
+    BGMAP2[(y & 31) * 32 + (x & 31)] = 0;
+    return;
+  }
+  h = hgt[y][x];
   c = (u16)(sstate(h, x, y - 1) + 3 * sstate(h, x + 1, y) + 9 * sstate(h, x, y + 1) + 27 * sstate(h, x - 1, y));
   // Interior texture grain changes orientation with real world coordinates.
   // Never mirror directional cliff / shore edges (c != 0).
@@ -1303,15 +1318,33 @@ static void scroll_step(void) {                    // glide to the camera target
   d = tx - scx; d = d > 0 ? 4 + d / 6 : d < 0 ? -4 + d / 6 : 0; scx += d; if ((d > 0 && scx > tx) || (d < 0 && scx < tx)) scx = tx;
   d = ty - scy; d = d > 0 ? 4 + d / 6 : d < 0 ? -4 + d / 6 : 0; scy += d; if ((d > 0 && scy > ty) || (d < 0 && scy < ty)) scy = ty;
 }
-static void win_col(u8 x) { u8 y; for (y = wy0; y < (u8)(wy0 + 32) && y < H; y++) draw_cell(x, y); }
-static void win_row(u8 y) { u8 x; for (x = wx0; x < (u8)(wx0 + 32) && x < W; x++) draw_cell(x, y); }
-static void win_all(void) { u8 y; wx0 = (u8)(scx >> 3); wy0 = (u8)(scy >> 3); for (y = wy0; y < (u8)(wy0 + 32) && y < H; y++) win_row(y); }
-static void win_sync(void) {                       // keep the drawn window under the camera: draw the new column / row as it scrolls in
+static void win_row(u8 y) {
+  u8 x;
+  for (x = wx0; x < (u8)(wx0 + 32); x++) draw_cell(x, y);
+}
+static void win_all(void) {
+  u8 y;
+  wx0 = (u8)(scx >> 3); wy0 = (u8)(scy >> 3);
+  for (y = wy0; y < (u8)(wy0 + 32); y++) win_row(y);
+}
+static void win_sync(void) {
   u8 tx = (u8)(scx >> 3), ty = (u8)(scy >> 3);
-  while (wx0 < tx) { wx0++; win_col((u8)(wx0 + 31)); }
-  while (wx0 > tx) { wx0--; win_col(wx0); }
-  while (wy0 < ty) { wy0++; win_row((u8)(wy0 + 31)); }
-  while (wy0 > ty) { wy0--; win_row(wy0); }
+  u8 ox = wx0, oy = wy0, x, y, start, end;
+  if (tx == ox && ty == oy) return;
+  /* Draw exactly the new window minus the old rectangle. Newly exposed
+     rows are complete; overlapping rows only need the exposed columns.
+     Even a distant camera jump writes at most 1024 cells, with no
+     duplicated corner work and no intermediate-window redraws. */
+  wx0 = tx; wy0 = ty;
+  start = tx < ox ? tx : (u8)(ox + 32);
+  if (start < tx) start = tx;
+  end = tx < ox ? ox : (u8)(tx + 32);
+  if (end > (u8)(tx + 32)) end = (u8)(tx + 32);
+  if (tx == ox) start = end;
+  for (y = ty; y < (u8)(ty + 32); y++) {
+    if ((u8)(y - oy) >= 32) win_row(y);
+    else for (x = start; x < end; x++) draw_cell(x, y);
+  }
 }
 static void place_px(u8 s, u8 tile, u8 pal, int px, int py, u8 flip) {
   int sx = px - scx - shx, sy = py - scy;

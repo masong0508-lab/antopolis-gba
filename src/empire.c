@@ -180,6 +180,7 @@ static u8 ter_edge(u8 x, u8 y, u8 v) {
 }
 static void emp_dec(u8 x, u8 y) {
   u16 t = 0xFFFF; u8 i, e;
+  if (x >= W || y >= H || !inwin(x, y)) return;
   if (ebi[y][x]) { EB *b = &ebl[ebi[y][x] - 1]; t = b->t == B_WONDER ? (wprog >= 40 ? 11 : 12) : BD[b->t].tile; }
   else {
     for (i = 0; i < enriv; i++) if (ralive[i] && x == rx[i] && y == ry[i]) t = 0;
@@ -191,7 +192,7 @@ static void emp_dec(u8 x, u8 y) {
       else if (e >= 2 && ter_edge(x, y, e)) t = 15;
     }
   }
-  if (inwin(x, y)) BGMAP2[(y & 31) * 32 + (x & 31)] = t == 0xFFFF ? 0 : (u16)((EMT + t) | (12 << 12));
+  BGMAP2[(y & 31) * 32 + (x & 31)] = t == 0xFFFF ? 0 : (u16)((EMT + t) | (12 << 12));
 }
 static void eredraw(u8 x, u8 y, u8 r) { s8 a, b; for (b = (s8)(y - r); b <= y + r; b++) for (a = (s8)(x - r); a <= x + r; a++) if (a >= 0 && b >= 0 && a < W && b < H) draw_cell((u8)a, (u8)b); }
 
