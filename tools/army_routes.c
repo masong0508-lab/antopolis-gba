@@ -46,6 +46,9 @@ static void refused_tile(int isolated) {
         assert(!strcmp(msg,isolated ? "NO ROUTE TO THAT TILE" : "CHOOSE DRY GROUND"));
         assert(etgt && etgt_a==0 && denials==1 && alarms==1);
         assert(!memcmp(ea,prev,sizeof ea) && !memcmp(efld,prev_field,sizeof efld));
+        /* The existing march belongs to slot 1, which first moves at gt=1. */
+        ticks(1); assert(ea[1].x==2 && ea[1].y==3);
+        ticks(1); assert(ea[1].x==3 && ea[1].y==3);
         ps_save(p); ps_load(1-p); assert(!etgt); ps_load(p);
         cx=1; /* origin equals target, still a valid shared redirection */
         if (mode) {city_input(p,0); city_input(p,J_A);} else {emp_input(p,0); emp_input(p,J_A);}

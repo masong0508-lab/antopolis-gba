@@ -72,3 +72,44 @@ Three new one-byte symbols occupy ordinary RAM at 0x03001ff8–0x03001ffa. The l
 | Linked mGBA core | `5e609921f214808ce308d5a0f8008f0d94d0817cff1be9d02fd6f1b8bd310abd` |
 
 The source diff changes the matching build identifier in multiplayer code. The existing packet shape, save serializers, 56 missions, controls and content assets are preserved. Publication, exact-commit hosted results and release packaging are separate from these local measurements.
+
+## Final-review fixture follow-up
+
+Starting at `973b4b4b6a7eb45025d968de7d2edd5cd2da2e34`, the denial
+fixture also advances the production army scheduler before retrying. For
+water and disconnected dry land in Empire and City, both saved cursor
+roles leave the live army in slot 1 at (2,3) through tick 0. It reaches
+its original destination (3,3) on tick 1, its first eligible movement
+tick. The fixture still compares all army and field bytes immediately
+after denial, checks the two saved cursors and completes the retry.
+
+`python3 tools/test_army_routes.py` exited 0 with this output.
+
+```text
+water
+isolated
+rivals
+shores
+home
+dig detour: 31 expansions; distance 3 -> 7
+dig
+bridges
+flood
+distance
+96x96 expansions: water 0; first goal 9215; repeat 0; edit 9214; three edits 9211
+reuse
+1 hostile(s), two ticks: warriors 0/0, effects 20, RNG 12345
+2 hostile(s), two ticks: warriors 0/30, effects 40, RNG 12345
+live zero after garrison: 14 guards, tower splash on slot 0, RNG 12345
+defense
+peace: 56 gate checks, 0 buildings, 0 target slots, 0 effects, RNG 12345
+peace
+interrupted
+reset
+empty-flood
+adjacent-home
+```
+
+The staged whitespace check also exited 0. This follow-up changed the
+host fixture and documentation. It used the earlier cartridge results
+and warning comparison, which recorded zero changes across 61 messages.
