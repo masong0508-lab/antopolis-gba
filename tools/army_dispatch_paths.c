@@ -8,6 +8,8 @@
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef int16_t s16;
+typedef int8_t s8;
+static const s8 DX[]={1,-1,0,0}, DY[]={0,0,1,-1};
 #define MAXW 128
 #define MAXH 96
 #define NOPATH UINT16_MAX
@@ -52,6 +54,7 @@ static void check_field(u16 field[MAXH][MAXW], int sx, int sy) {
 }
 
 static void scenario(int team, int budget, int uneven) {
+    army_route_changed();
     int orders = 0, changed_queue = 0, tx = 0, ty = 0;
     memset(hgt, 2, sizeof hgt);
     if (uneven) {

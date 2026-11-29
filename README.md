@@ -683,8 +683,11 @@ Civilization + Age of Empires + Tropico + SimCity, played on the normal map scre
   spore festival, conscription, rig election, tax break, propaganda). A vote every 3 minutes; lose it and a coup takes half your stores.
 - WAR (Age of Empires): barracks train warriors, spitters and majors into the nest guard. Choose FORM AN ARMY at the nest, then press A on the nest
   again and choose ARMY ORDERS. On open ground, A opens the orders directly. L/R cycles friendly armies sharing
-  the tile. Choose March and press A on a destination, attack the nearest rival, go home, or hold. B returns to
-  the building panel or closes orders on open ground. Linked games require matching A7F ROMs. Armies fight on
+  the tile. Choose March and press A on reachable dry ground. If the tile is water or cut off, the cursor
+  stays open so you can try again. A successful March or Attack redirects friendly armies already following either order.
+  Attack nearest picks the closest reachable rival. Digging and bridge changes can open a detour or
+  strand an army. A blocked army holds and reports the problem. Go Home returns troops to the nest.
+  B returns to the building panel or closes orders on open ground. Linked games require matching A80 ROMs. Armies fight on
   the map. Press L to zoom in to a pixel battle with up to 500 ants a side. Towers, spitter nests, walls and spike pits defend. Rivals grow and send bigger and bigger armies.
 - STORY: 7 chapters with Counselor Chitin. FREE PLAY: 0-3 rivals (calm / normal / brutal), any map and size from the title.
   Win by conquest, the Great Mound, or prosperity (50 ants and 70 happiness at a vote). SAVE AND QUIT / CONTINUE in free play.

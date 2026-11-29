@@ -6,16 +6,19 @@ linked mGBA cores. This is local GBA link-cable multiplayer; not IP networking.
 
 ## Shared Empire army dispatch
 
-Use matching A7F cartridges. In **CO-OP EMPIRE > LINK CABLE**, start a free-play
+Use matching A80 cartridges. In **CO-OP EMPIRE > LINK CABLE**, start a free-play
 map with a rival. Move P1's cursor to the nest and choose **FORM AN ARMY**.
 Reopen the nest and choose **ARMY ORDERS**. The build menu remains available.
 On a tile with multiple friendly armies, use L/R in the orders panel to cycle
 through them. Press B to return to the building or to close orders on open ground.
 
-Choose **MARCH: PICK A PLACE**, move to reachable land and press A.
+Choose **MARCH: PICK A PLACE**, move to water and press A. Both screens should
+show **CHOOSE DRY GROUND** with the army still at the nest. Keep the selection
+open, move to reachable land and press A.
 Both consoles should show the same army leaving the nest. The automated
 cartridge check uses P1's controls and checks the troop count, selected slot
-and arrival on both consoles. Run it against the matching ROM and ELF:
+and arrival on both consoles. It also compares the published route before and
+after the rejected order and reads the denial text from both displays. Run it against the matching ROM and ELF:
 
 ```sh
 python3 tools/test_army_dispatch_rom.py build/empire-ants.gba /path/to/linked-core.so --elf build/empire-ants.elf

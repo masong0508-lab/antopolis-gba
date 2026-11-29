@@ -20,7 +20,16 @@ static u16 emp_,gw=20,gs,gm,wprog,rf,rd,ra,BGMAP1[640]; static s32 cash;
 static char screen[20][31];
 static const u16 *keys;
 static unsigned remaining, denial_sounds;
-static u8 route_x, route_y;
+typedef int8_t s8;
+typedef int16_t s16;
+#define MAXW 128
+#define MAXH 96
+#define W 32
+#define H 32
+#define NOPATH UINT16_MAX
+static const s8 DX[]={1,-1,0,0}, DY[]={0,0,1,-1};
+static u8 hgt[MAXH][MAXW], pdirty, bj_t=255;
+static u16 efld[MAXH][MAXW], dnp[2][MAXH][MAXW];
 static const char *message;
 #define has_t(t) (shell)
 #define hide_all() ((void)0)
@@ -33,7 +42,6 @@ static const char *message;
 #define pm_rule(...) ((void)0)
 #define say(t) (message=(t))
 #define dist(a,b) abs((a)-(b))
-#define efield(x,y) ((void)(route_x=(x)),(void)(route_y=(y)))
 #define sfx_alarm() ((void)0)
 #define sfx_deny() (++denial_sounds)
 #define sfx_spawn() ((void)0)
@@ -135,6 +143,7 @@ static void check_allocation_cursors(void) {
 }
 
 int main(void) {
+    memset(hgt,1,sizeof hgt); army_route_changed();
     ebi[cy][cx]=1; ebl[0].t=B_NEST;
     BD[B_NEST].nm="NEST"; BD[B_NEST].d1=BD[B_NEST].d2="";
     BD[B_BARR].nm="BARRACKS"; BD[B_BARR].d1=BD[B_BARR].d2="";

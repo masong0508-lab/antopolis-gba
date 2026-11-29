@@ -743,7 +743,7 @@ EWRAM static u16 bq[MAXW * MAXH];                 // BFS queue (cell = y << 7 | 
 EWRAM static union {
   s16 f[MAXH][MAXW];
   u8 b[240 * 160];
-  u16 route_queue[MAXW * MAXH];
+  struct { u16 queue[MAXW * MAXH]; u8 seen[MAXH][MAXW]; } route;
 } gen_scratch;
 #define fld (gen_scratch.f)
 static u8 dist(u8 a, u8 b) { return a > b ? a - b : b - a; }
@@ -800,12 +800,14 @@ static void draw_cell(u8 x, u8 y) {
     (11 << 12) | world_interior_flip(h, (u8)c, x, y));
   draw_dec(x, y);
 }
+static void army_route_changed(void);
 static void draw_around(u8 x, u8 y) {             // a height changed: the cell and its 4 neighbours change their edges
   u8 k; s8 a, b;
   floor_changed(x, y);
   draw_cell(x, y);
   for (k = 0; k < 4; k++) { a = (s8)x + DX[k]; b = (s8)y + DY[k]; if (a >= 0 && b >= 0 && a < W && b < H) draw_cell((u8)a, (u8)b); }
   pdirty = 1;
+  if (emode) army_route_changed();
 }
 static u8 can_go(u8 x, u8 y, s8 dx, s8 dy) {
   s8 a = (s8)x + dx, b = (s8)y + dy, d;

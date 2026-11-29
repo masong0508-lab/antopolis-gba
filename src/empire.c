@@ -304,35 +304,109 @@ static u8 next_friendly_army(u8 start) {
   return EAN;
 }
 static u16 my_troops(void) { u8 i; u16 n = (u16)(gw + gs + gm); for (i = 0; i < EAN; i++) if (ea[i].alive && !ea[i].team) n += a_size(&ea[i]); return n; }
-static void efield(u8 tx, u8 ty) {                 // BFS walking distance to (tx, ty) for marching armies
-  u16 hd = 0, tl = 0, c, v, *d = &efld[0][0], ni; u8 x, y, h, nh;
-  u16 *queue = gen_scratch.route_queue;
-  for (y = 0; y < H; y++) for (x = 0; x < W; x++) efld[y][x] = NOPATH;
-  efld[ty][tx] = 0; queue[tl++] = (u16)((ty << 7) | tx);
+// Only the goal and its freshness survive another use of generator/battle scratch.
+enum { ROUTE_NONE, ROUTE_CURRENT, ROUTE_DIRTY };
+static u8 route_state, route_x, route_y;
+static void army_route_changed(void) {
+  if (route_state != ROUTE_NONE) route_state = ROUTE_DIRTY;
+}
+
+// A target search starts on dry terrain. A connectivity scan for Attack may
+// start in water: can_go permits an outward step to every adjacent shallow bank.
+static u16 route_search(u8 sx, u8 sy) {
+  u16 hd = 0, tl = 1, layer_end = 1, *queue = gen_scratch.route.queue;
+  u8 (*seen)[MAXW] = gen_scratch.route.seen;
+  u8 y;
+  for (y = 0; y < H; y++) memset(seen[y], 0, W);
+  queue[0] = (u16)((sy << 7) | sx); seen[sy][sx] = 1;
   while (hd < tl) {
-    c = queue[hd++]; y = (u8)(c >> 7); x = (u8)(c & 127); v = (u16)(d[c] + 1); h = hgt[y][x];
-#define EF_TRY(cond, off) if (cond) { ni = (u16)(c + (off)); nh = (&hgt[0][0])[ni]; if (nh && nh + 1 >= h && nh <= h + 1 && d[ni] == NOPATH) { d[ni] = v; queue[tl++] = ni; } }
-    EF_TRY(x + 1 < W, 1) EF_TRY(x > 0, -1) EF_TRY(y + 1 < H, MAXW) EF_TRY(y > 0, -MAXW)
+    u16 cell = queue[hd++] & 0x3FFF;
+    u8 x = cell & 127, k;
+    y = (u8)(cell >> 7);
+    for (k = 0; k < 4; k++) if (can_go(x, y, DX[k], DY[k])) {
+      u8 nx = (u8)(x + DX[k]), ny = (u8)(y + DY[k]);
+      if (!seen[ny][nx]) {
+        seen[ny][nx] = 1; queue[tl++] = (u16)((ny << 7) | nx);
+      }
+    }
+    if (hd == layer_end && hd < tl) {
+      queue[hd] |= 0x8000;                         // first cell at the next distance
+      layer_end = tl;
+    }
   }
+  return tl;
+}
+static void route_publish(u8 tx, u8 ty, u16 count) {
+  u16 i, depth = 0;
+  u8 y;
+  for (y = 0; y < H; y++) memset(efld[y], 0xFF, W * sizeof(u16));
+  for (i = 0; i < count; i++) {
+    u16 cell = gen_scratch.route.queue[i];
+    if (cell & 0x8000) depth++;
+    efld[(cell & 0x3FFF) >> 7][cell & 127] = depth;
+  }
+  route_x = tx; route_y = ty; route_state = ROUTE_CURRENT;
+}
+static void efield(u8 tx, u8 ty) {
+  if (hgt[ty][tx]) route_publish(tx, ty, route_search(tx, ty));
+}
+static u8 route_matches(u8 tx, u8 ty) {
+  return route_state == ROUTE_CURRENT && route_x == tx && route_y == ty;
+}
+// A wet army never appears in the dry target field. Test each legal exit.
+static u8 route_reaches(u8 x, u8 y, u8 candidate) {
+  u8 k;
+  if (hgt[y][x]) return candidate ? gen_scratch.route.seen[y][x] : efld[y][x] != NOPATH;
+  for (k = 0; k < 4; k++) if (can_go(x, y, DX[k], DY[k])) {
+    u8 nx = (u8)(x + DX[k]), ny = (u8)(y + DY[k]);
+    if (candidate ? gen_scratch.route.seen[ny][nx] : efld[ny][nx] != NOPATH) return 1;
+  }
+  return 0;
 }
 static void march_to_cursor(void) {
   u8 i;
-  etgt = 0;
-  // The map keeps running while the destination cursor is open.
+  EA *a;
   if (etgt_a >= EAN || !ea[etgt_a].alive || ea[etgt_a].team) {
-    say("ARMY NO LONGER AVAILABLE"); sfx_deny(); return;
+    etgt = 0; say("ARMY NO LONGER AVAILABLE"); sfx_deny(); return;
   }
-  efield(cx, cy);
-  ea[etgt_a].ord = 1;
+  if (!hgt[cy][cx]) { say("CHOOSE DRY GROUND"); sfx_deny(); return; }
+  a = &ea[etgt_a];
+  {
+    u8 candidate = !route_matches(cx, cy);
+    u16 count = candidate ? route_search(cx, cy) : 0;
+    if (!route_reaches(a->x, a->y, candidate)) { say("NO ROUTE TO THAT TILE"); sfx_deny(); return; }
+    if (candidate) route_publish(cx, cy, count);
+  }
+  etgt = 0; a->ord = 1;
   for (i = 0; i < EAN; i++)
     if (ea[i].alive && !ea[i].team && ea[i].ord == 3) ea[i].ord = 1;
   say("MARCHING!"); sfx_alarm();
+}
+static void attack_nearest(EA *a) {
+  u8 j, best = 255, best_dist = 255;
+  for (j = 0; j < enriv && !ralive[j]; j++) {}
+  if (j == enriv) { say("NO RIVALS LEFT"); return; }
+  route_search(a->x, a->y);
+  for (; j < enriv; j++) if (ralive[j] && hgt[ry[j]][rx[j]] && gen_scratch.route.seen[ry[j]][rx[j]]) {
+    u8 d = (u8)(dist(a->x, rx[j]) + dist(a->y, ry[j]));
+    if (d < best_dist) { best_dist = d; best = j; }
+  }
+  if (best == 255) { say("NO REACHABLE RIVAL"); sfx_deny(); return; }
+  if (!route_matches(rx[best], ry[best])) efield(rx[best], ry[best]);
+  a->ord = 3;
+  for (j = 0; j < EAN; j++) if (ea[j].alive && !ea[j].team && ea[j].ord == 1) ea[j].ord = 3;
+  say("TO WAR!"); sfx_alarm();
 }
 static u8 step_down(u8 *x, u8 *y, u16 (*f)[MAXW]) { // one step to a neighbour with a smaller field value
   u8 k, bk = 255; u16 best = f[*y][*x];
   for (k = 0; k < 4; k++) if (can_go(*x, *y, DX[k], DY[k])) { u16 v = f[*y + DY[k]][*x + DX[k]]; if (v < best) { best = v; bk = k; } }
   if (bk == 255) return 0;
   *x = (u8)(*x + DX[bk]); *y = (u8)(*y + DY[bk]); return (u8)(bk + 1);
+}
+static u8 home_field_pending(void) { return pdirty || bj_t == 0; }
+static u8 home_blocked(EA *a) {
+  u8 x = a->x, y = a->y;
+  return !home_field_pending() && dnp[0][y][x] == NOPATH && !step_down(&x, &y, dnp[0]);
 }
 static void loss(u16 *w, u16 *s, u16 *m, u16 n) {  // n casualties, warriors first
   // Resolve whole caste losses at once. This is the same ordered,
@@ -619,7 +693,11 @@ static void armies_tick(void) {
       }
     } else {                                       // your army
       if (a->ord == 1 || a->ord == 3) {
-        if (efld[a->y][a->x] == 0 || !step_down(&a->x, &a->y, efld)) a->ord = 0;
+        if (route_state == ROUTE_DIRTY) efield(route_x, route_y);
+        if (route_state == ROUTE_CURRENT && efld[a->y][a->x] == 0) a->ord = 0;
+        else if (route_state != ROUTE_CURRENT || !step_down(&a->x, &a->y, efld)) {
+          a->ord = 0; say("ARMY ROUTE BLOCKED"); sfx_deny();
+        }
       }
       if (a->ord != 2) {
         for (j = 0; j < enriv; j++) if (ralive[j] && dist(a->x, rx[j]) + dist(a->y, ry[j]) <= 1) {
@@ -632,8 +710,14 @@ static void armies_tick(void) {
             else rhp[j] -= dmg; }
         }
       } else if (a->ord == 2) {
-        if (dnp[0][a->y][a->x] <= 1) { gw += a->w; gs += a->s; gm += a->m; a->alive = 0; say("THE ARMY IS HOME"); continue; }
-        step_down(&a->x, &a->y, dnp[0]);
+        // The nest is fixed. A distance-one cell is still adjacent during
+        // refresh, but its last edge may now be a cliff or flooded terrain.
+        u16 home_dist = dnp[0][a->y][a->x];
+        if (!home_dist || (home_dist == 1 && (!home_field_pending() ||
+            can_go(a->x, a->y, (s8)(nestx[0] - a->x), (s8)(nesty[0] - a->y))))) { gw += a->w; gs += a->s; gm += a->m; a->alive = 0; say("THE ARMY IS HOME"); continue; }
+        if (!step_down(&a->x, &a->y, dnp[0]) && !home_field_pending()) {
+          a->ord = 0; say("HOME ROUTE BLOCKED"); sfx_deny();
+        }
       }
     }
 moved:
@@ -647,6 +731,8 @@ moved:
       }
     }
   }
+  for (j = 0; j < EAN; j++) if (ea[j].alive && ea[j].team) break;
+  if (j == EAN) return;
   // towers and spitter nests shoot nearby enemy armies; spikes hurt
   for (i = 0; i < nbl; i++) {
     EB *b2 = &ebl[i]; u8 r;
@@ -1074,9 +1160,11 @@ static void panel_open(void) {                     // \1 on a building or an arm
     if (emp_ & J_A) {
       u8 c = act[sel];
       if (c == 1) { etgt = 1; etgt_a = (u8)(a - ea); break; }
-      if (c == 2) { u8 j, bj = 255, bd = 255; for (j = 0; j < enriv; j++) if (ralive[j]) { u8 dd = (u8)(dist(a->x, rx[j]) + dist(a->y, ry[j])); if (dd < bd) { bd = dd; bj = j; } }
-        if (bj == 255) { say("NO RIVALS LEFT"); break; } efield(rx[bj], ry[bj]); a->ord = 3; for (j = 0; j < EAN; j++) if (ea[j].alive && !ea[j].team && ea[j].ord == 1) ea[j].ord = 3; say("TO WAR!"); sfx_alarm(); break; }
-      if (c == 3) { a->ord = 2; say("GOING HOME"); break; }
+      if (c == 2) { attack_nearest(a); break; }
+      if (c == 3) {
+        if (home_blocked(a)) { say("HOME ROUTE BLOCKED"); sfx_deny(); break; }
+        a->ord = 2; say("GOING HOME"); break;
+      }
       if (c == 4) { a->ord = 0; break; }
       if (c == 5) { building_sel = sel; orders = 1; sel = 0; continue; }
       if (c == 10) { if (!(gw + gs + gm)) { say("NO GUARDS TO SEND"); sfx_deny(); break; }
@@ -1125,6 +1213,7 @@ static void place_rivals(void) {
 }
 static void emp_setup_common(void) {
   u8 i, x, y;
+  route_state = ROUTE_NONE;
   emode = 1; nbl = 0; eend = 0; rpeace[0] = rpeace[1] = rpeace[2] = 0; efarm_t = 0; efarm_mod = 0; ezbuilt = 0; ebeat = 0; evpend = 255; eplace = 0; etgt = 0; ezoom = 0; evote_ok = 0; erig = 0; edict = 255; lowhap = 0; ewv = 0; wprog = 0;
   for (i = 0; i < EAN; i++) ea[i].alive = 0;
   for (i = 0; i < EWN; i++) ew[i].alive = 0;

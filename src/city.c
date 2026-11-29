@@ -247,11 +247,12 @@ static void beetle_any(void) {
   alt = 240; alx = bt_x; aly = bt_y; say("A GIANT BEETLE! \6 LOOK  GUARDS HURT IT"); sfx_alarm();
 }
 static void city_flood_power(u8 x, u8 y) {         // god power: sink a 3 x 3 patch; enemy armies there lose a third
-  s8 a, b; u8 i;
+  s8 a, b; u8 i, changed = 0;
   for (b = (s8)(y - 1); b <= y + 1; b++) for (a = (s8)(x - 1); a <= x + 1; a++)
-    if (a >= 0 && b >= 0 && a < W && b < H && hgt[b][a] && !ebi[b][a]) { hgt[b][a]--; if (!hgt[b][a]) ezt[b][a] &= 7; }
+    if (a >= 0 && b >= 0 && a < W && b < H && hgt[b][a] && !ebi[b][a]) { changed = 1; hgt[b][a]--; if (!hgt[b][a]) ezt[b][a] &= 7; }
   for (i = 0; i < EAN; i++) if (ea[i].alive && ea[i].team && dist(ea[i].x, x) <= 2 && dist(ea[i].y, y) <= 2) { loss(&ea[i].w, &ea[i].s, &ea[i].m, (u16)(a_size(&ea[i]) / 3 + 1)); fx_add(ea[i].x, ea[i].y, FX_SPLASH); }
   for (b = (s8)(y - 2); b <= y + 2; b++) for (a = (s8)(x - 2); a <= x + 2; a++) if (a >= 0 && b >= 0 && a < W && b < H) draw_cell((u8)a, (u8)b);
+  if (changed) army_route_changed();
   pdirty = 1; shk = 10; sfx_flood(); say("THE WATERS RISE!");
 }
 

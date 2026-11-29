@@ -89,6 +89,28 @@ def run(rom, elf, core, out):
         x, y = nest
         terrain = read.array(state, "hgt")
         width, height = read.value(state, "mw"), read.value(state, "mh")
+        def move_cursor(start, end):
+            dx, dy = end[0] - start[0], end[1] - start[1]
+            for _ in range(abs(dx)):
+                host(RIGHT if dx > 0 else LEFT)
+            for _ in range(abs(dy)):
+                host(DOWN if dy > 0 else UP)
+
+        water = min(((xx, yy) for yy in range(height) for xx in range(width)
+                     if terrain[yy * 128 + xx] == 0),
+                    key=lambda tile: abs(tile[0] - x) + abs(tile[1] - y))
+        move_cursor(nest, water)
+        before = read.capture()
+        for st in before:
+            assert tuple(read.array(st, "pst")[:2]) == water
+        host(A)
+        expect_text(emu, 0, 19, "CHOOSE DRY GROUND", "water denial on both screens")
+        for port, st in enumerate(read.capture()):
+            selecting(st)
+            assert read.array(st, "efld") == read.array(before[port], "efld")
+        verify("water refused, retry open with all 20 warriors", selecting)
+        emu.snapshot("03_water_refused")
+        move_cursor(water, nest)
         for dx, dy, key in ((1,0,RIGHT), (0,1,DOWN), (-1,0,LEFT), (0,-1,UP)):
             dest = x + dx, y + dy
             if 0 <= dest[0] < width and 0 <= dest[1] < height:
@@ -106,9 +128,9 @@ def run(rom, elf, core, out):
             assert army(state) == (dest, 0, 1, 0, (20, 0, 0)), army(state)
             assert read.value(state, "gw") == 0
         verify("both armies reached destination and hold", arrived)
-        emu.snapshot("03_march_complete")
-        emu.report.update(passed=True, home=nest, destination=dest)
-        print(f"Linked Empire dispatch PASS: 20 warriors marched from {nest} to {dest} on both consoles")
+        emu.snapshot("04_march_complete")
+        emu.report.update(passed=True, home=nest, water=water, destination=dest)
+        print(f"Linked Empire dispatch PASS: rejected water {water}; 20 warriors marched from {nest} to {dest} on both consoles")
     except Exception as exc:
         emu.report.update(passed=False, error=str(exc))
         if emu.last:

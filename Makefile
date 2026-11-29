@@ -40,6 +40,7 @@ test:
 	./build/test_mission_catalog
 	python3 tools/test_mission_progress_source.py
 	python3 tools/test_army_dispatch.py
+	python3 tools/test_army_routes.py
 	python3 tools/test_empire_worker_spawn.py
 	python3 tools/test_battle_pixels.py
 	python3 tools/test_battle_workload.py

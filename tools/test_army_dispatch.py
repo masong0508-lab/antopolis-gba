@@ -24,20 +24,18 @@ def function(source, name):
 
 
 def run(case):
+    scratch = re.search(r"static union \{.*?\} gen_scratch;", WORLD, re.S)
+    route = EMPIRE[EMPIRE.index("enum { ROUTE_NONE"):EMPIRE.index("static u8 route_matches")]
+    pieces = [scratch.group(), function(WORLD, "can_go"), route]
     if case == "paths":
-        scratch = re.search(r"static union\s*\{[^}]+\}\s*gen_scratch;", WORLD)
-        pieces = [scratch.group(), *(function(WORLD, name) for name in
-                  ("bfs_start", "bfs_run", "bfs_tick")), function(EMPIRE, "efield")]
+        pieces.extend(function(WORLD, n) for n in ("bfs_start", "bfs_run", "bfs_tick"))
     elif case == "panel":
         cursor_state = re.search(r"^typedef struct \{[^{}]+\} PSt;[^\n]*\nstatic PSt pst\[2\];", WORLD, re.M)
         assert cursor_state, "missing player cursor state"
-        pieces = [cursor_state.group(), function(EMPIRE, "ps_save"), function(EMPIRE, "ps_load"),
-                  EMPIRE[EMPIRE.index("static EA *new_army"):EMPIRE.index("static u16 my_troops")],
-                  function(EMPIRE, "panel_open")]
-        # The hardware-free fixture supplies efield; retain adjacent production
-        # order handling, including builds where that logic lives in the map loops.
-        after_field = EMPIRE.split(function(EMPIRE, "efield"), 1)[1]
-        pieces.append(after_field[:after_field.index("static u8 step_down")])
+        pieces.extend([cursor_state.group(), function(EMPIRE, "ps_save"), function(EMPIRE, "ps_load"),
+                       EMPIRE[EMPIRE.index("static EA *new_army"):EMPIRE.index("static u16 my_troops")],
+                       EMPIRE[EMPIRE.index("static u8 route_matches"):EMPIRE.index("static void loss(")],
+                       function(EMPIRE, "panel_open")])
         # Exercise the destination mode reached from each real map input loop.
         for source, name in ((EMPIRE, "emp_input"), ((ROOT / "src/city.c").read_text(), "city_input")):
             body = function(source, name)
