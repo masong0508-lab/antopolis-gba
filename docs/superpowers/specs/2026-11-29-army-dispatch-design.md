@@ -23,8 +23,12 @@ on that tile deterministically, with a visible selection indicator. B returns
 to the building panel when opened from it; on open ground B returns to the map.
 Enemy/dead armies never enter the selector. Recheck the selected slot on March
 confirmation, since simulation continues while the destination cursor is open.
-For a dead, hostile or invalid slot, cancel targeting and show feedback before
-altering the shared route or any orders. All action rows fit above the footer.
+Allocating a free army slot invalidates pending references to its former occupant
+in both players’ saved cursors and the currently loaded cursor. Keep destination
+mode open so A explains the cancellation and B can still dismiss it. This also
+covers a different friendly army taking the slot. For a dead, hostile or invalid
+slot, cancel targeting and show feedback before altering the shared route or any
+orders. All action rows fit above the footer.
 
 Use a separate `u16 route_queue[MAXW * MAXH]` member in `gen_scratch` for the
 synchronous route search. The union already occupies 38,400 bytes; the 24,576-byte

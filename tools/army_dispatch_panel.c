@@ -64,6 +64,76 @@ static void row(int y,const char *s) {
     }
 }
 
+/* One player leaves March pending; the other forms a replacement at the nest. */
+static void check_replacement(u8 owner, void (*target)(u16)) {
+    u8 other = 1 - owner;
+    memset(ea, 0, sizeof ea);
+    memset(pst, 0, sizeof pst);
+    pst[0].x = pst[1].x = 6;
+    pst[0].y = pst[1].y = 8;
+    ebi[8][6] = 1; ebl[0].t = B_NEST;
+    gw = 20; gs = gm = 0;
+    ps_load(owner);
+    OPEN(J_A);
+    OPEN(J_DOWN,J_DOWN,J_A,J_A);
+    assert(etgt && etgt_a == 0 && ea[0].w == 20);
+    ps_save(owner);
+    assert(new_army(0, 10, 11, 5, 0, 0) == &ea[1]);
+    ea[1].ord = 3;
+    ea[0].alive = 0;
+    ps_load(other);
+    gw = 10;
+    OPEN(J_A);
+    ps_save(other);
+    assert(ea[0].alive && ea[0].w == 10 && ea[0].ord == 0 && gw == 0);
+
+    ps_load(owner);
+    assert(etgt);
+    cx = 18; cy = 20; route_x = 1; route_y = 2;
+    denial_sounds = 0; message = 0;
+    target(J_A);
+    assert(!etgt && route_x == 1 && route_y == 2 && ea[0].ord == 0 && ea[1].ord == 3);
+    assert(denial_sounds == 1 && message && !strcmp(message, "ARMY NO LONGER AVAILABLE"));
+
+    /* A new selection of the replacement grants an ordinary March. */
+    cx = 6; cy = 8;
+    OPEN(J_DOWN,J_DOWN,J_A,J_A);
+    assert(etgt && etgt_a == 0);
+    cx = 18; cy = 20;
+    target(J_A);
+    assert(!etgt && route_x == 18 && route_y == 20 && ea[0].ord == 1 && ea[1].ord == 1);
+}
+
+static void check_allocation_cursors(void) {
+    /* The simulation may allocate while the local player's live cursor is
+       loaded. A later ps_save must never resurrect that stale selection. */
+    memset(ea, 0, sizeof ea);
+    pst[0].tgt = pst[1].tgt = 1;
+    pst[0].tgta = pst[1].tgta = 0;
+    ps_load(1);
+    assert(new_army(0, 6, 8, 10, 0, 0) == &ea[0]);
+    assert(etgt && etgt_a == EAN);
+    ps_save(1);
+    for (u8 p = 0; p < 2; p++) {
+        ps_load(p);
+        assert(etgt && etgt_a == EAN);
+    }
+
+    /* One cursor points to slot 0, the other to 1. Allocating slot 1
+       leaves the unrelated, currently loaded slot 0 selection intact. */
+    pst[0].tgta = 0; pst[1].tgta = 1;
+    ps_load(0);
+    assert(new_army(1, 6, 8, 5, 0, 0) == &ea[1]);
+    ps_save(0);
+    assert(pst[0].tgt && pst[0].tgta == 0 && pst[1].tgt && pst[1].tgta == EAN);
+
+    for (u8 i = 0; i < EAN; i++) ea[i].alive = 1;
+    pst[1].tgta = 1;
+    ps_load(1);
+    assert(!new_army(0, 6, 8, 10, 0, 0));
+    assert(etgt && etgt_a == 1 && pst[0].tgt && pst[0].tgta == 0 && pst[1].tgt && pst[1].tgta == 1);
+}
+
 int main(void) {
     ebi[cy][cx]=1; ebl[0].t=B_NEST;
     BD[B_NEST].nm="NEST"; BD[B_NEST].d1=BD[B_NEST].d2="";
@@ -127,5 +197,10 @@ int main(void) {
         etgt=1; target_inputs[mode](J_A);
         assert(!etgt && route_x==cx && route_y==cy && ea[2].ord==1 && ea[0].ord==1);
     }
+    for (unsigned mode=0; mode<2; mode++) {
+        for (u8 owner=0; owner<2; owner++) check_replacement(owner, target_inputs[mode]);
+    }
+    check_allocation_cursors();
+    puts("Army allocation: both player directions and map modes reject stale March after friendly slot reuse");
     puts("Army panel: occupied nest dispatch, return/cancel, both build menus, stacked slots and barracks PASS");
 }

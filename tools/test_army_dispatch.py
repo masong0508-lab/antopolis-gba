@@ -29,7 +29,10 @@ def run(case):
         pieces = [scratch.group(), *(function(WORLD, name) for name in
                   ("bfs_start", "bfs_run", "bfs_tick")), function(EMPIRE, "efield")]
     elif case == "panel":
-        pieces = [EMPIRE[EMPIRE.index("static EA *new_army"):EMPIRE.index("static u16 my_troops")],
+        cursor_state = re.search(r"^typedef struct \{[^{}]+\} PSt;[^\n]*\nstatic PSt pst\[2\];", WORLD, re.M)
+        assert cursor_state, "missing player cursor state"
+        pieces = [cursor_state.group(), function(EMPIRE, "ps_save"), function(EMPIRE, "ps_load"),
+                  EMPIRE[EMPIRE.index("static EA *new_army"):EMPIRE.index("static u16 my_troops")],
                   function(EMPIRE, "panel_open")]
         # The hardware-free fixture supplies efield; retain adjacent production
         # order handling, including builds where that logic lives in the map loops.

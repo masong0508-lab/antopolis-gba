@@ -283,9 +283,15 @@ static u8 do_build(u8 t, u8 x, u8 y) {
 
 // ---------- armies ----------
 static EA *new_army(u8 team, u8 x, u8 y, u16 w, u16 s, u16 m) {
-  u8 i;
+  u8 i, p;
   for (i = 0; i < EAN; i++) if (!ea[i].alive) {
-    EA *a = &ea[i]; a->x = a->ox = x; a->y = a->oy = y; a->age = 8; a->team = team; a->alive = 1; a->ord = team ? 3 : 0;
+    EA *a = &ea[i];
+    // A March selected before this slot was freed belongs to its former army.
+    // Keep targeting open so confirmation can explain the cancellation.
+    for (p = 0; p < 2; p++)
+      if (pst[p].tgt && pst[p].tgta == i) pst[p].tgta = EAN;
+    if (etgt && etgt_a == i) etgt_a = EAN;
+    a->x = a->ox = x; a->y = a->oy = y; a->age = 8; a->team = team; a->alive = 1; a->ord = team ? 3 : 0;
     a->w = w; a->s = s; a->m = m; a->peak = (u16)(w + s + m); a->fl = team != 0; a->foe = 255; return a;
   }
   return 0;

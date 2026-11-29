@@ -22,7 +22,7 @@
 
 - Newly formed army and occupied barracks: both army and building actions remain reachable.
 - Several co-located armies: every living friendly slot can be selected, with stable wrap and no hostile selection.
-- Revalidate the selected slot before confirming a destination in Empire and City. A stale target leaves the route and orders intact.
+- Revalidate the selected slot before confirming a destination in Empire and City. A stale target leaves the route and orders intact. When a free slot is allocated, invalidate March references to its former occupant in both saved player cursors and the active cursor.
 - Cancellation and the five-row barracks menu: inputs return correctly and text remains inside the screen.
 - Orders between slices of either nest search: reference distances stay exact, including water/ridges/rectangles.
 - Scratch use around battle and generation: route computation never changes the live nest queue or increases union storage.
