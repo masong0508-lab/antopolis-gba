@@ -38,3 +38,7 @@ The cartridge test unlocked Empire with normal inputs and selected CO-OP EMPIRE 
 Final local ROM size is 442,112 bytes and SHA-256 is `b1366f5458dc2930f66719e454a60bc79fcca4eff7c3af71f63c9dc4118fa2d8`. The ELF SHA-256 is `ce8bb177f704980d0ee0ef0368cfcefb2d20ff0bd4eaa380770e05cf2664f8ca`. The linked core SHA-256 is `5e609921f214808ce308d5a0f8008f0d94d0817cff1be9d02fd6f1b8bd310abd`.
 
 Shared gameplay now expects matching A7F ROMs. No mission, completion-byte or save layout changed. Physical hardware timing and frame rate were not measured.
+
+## Review follow-up
+
+Test-only commit `156c3260b7351d352dd2857ef85b5f88ea658346` follows documentation commit `0996212`. For each dead, hostile-reused and out-of-range slot in both map loops, the native panel fixture now requires the exact ARMY NO LONGER AVAILABLE message and one denial sound. Target cancellation, route preservation and unchanged orders are still asserted. `python3 tools/test_army_dispatch.py` passed both the panel and 120 map scenarios. Two independent temporary source mutations verified sensitivity: an empty message failed the exact-text assertion and removal of the denial sound failed the single-call assertion. Only the native fixture changed in this commit; the recorded ROM measurements apply unchanged.
