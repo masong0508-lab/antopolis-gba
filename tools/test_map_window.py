@@ -64,8 +64,8 @@ int main(void) {
     scx=scy=0;draws=0;win_all();assert(draws==1024);check_padding();
     for(unsigned k=0;k<100;k++){
       unsigned ox=wx0,oy=wy0;
-      unsigned tx=k%4==0?W-30:k%4==1?0:next()%(W-29);
-      unsigned ty=k%4==0?H-17:k%4==1?0:next()%(H-16);
+      unsigned tx=k%4==0?(unsigned)W-30u:k%4==1?0u:next()%((unsigned)W-29u);
+      unsigned ty=k%4==0?(unsigned)H-17u:k%4==1?0u:next()%((unsigned)H-16u);
       unsigned dx=ox>tx?ox-tx:tx-ox,dy=oy>ty?oy-ty:ty-oy;
       unsigned overlap=(dx<32?32-dx:0)*(dy<32?32-dy:0);
       scx=(s16)(tx*8);scy=(s16)(ty*8);draws=0;win_sync();
