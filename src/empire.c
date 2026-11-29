@@ -290,16 +290,37 @@ static EA *new_army(u8 team, u8 x, u8 y, u16 w, u16 s, u16 m) {
   }
   return 0;
 }
+// First living friendly slot at the cursor, in ascending slot order.
+static u8 next_friendly_army(u8 start) {
+  u8 i;
+  for (i = start; i < EAN; i++)
+    if (ea[i].alive && !ea[i].team && ea[i].x == cx && ea[i].y == cy) return i;
+  return EAN;
+}
 static u16 my_troops(void) { u8 i; u16 n = (u16)(gw + gs + gm); for (i = 0; i < EAN; i++) if (ea[i].alive && !ea[i].team) n += a_size(&ea[i]); return n; }
 static void efield(u8 tx, u8 ty) {                 // BFS walking distance to (tx, ty) for marching armies
   u16 hd = 0, tl = 0, c, v, *d = &efld[0][0], ni; u8 x, y, h, nh;
+  u16 *queue = gen_scratch.route_queue;
   for (y = 0; y < H; y++) for (x = 0; x < W; x++) efld[y][x] = NOPATH;
-  efld[ty][tx] = 0; bq[tl++] = (u16)((ty << 7) | tx);
+  efld[ty][tx] = 0; queue[tl++] = (u16)((ty << 7) | tx);
   while (hd < tl) {
-    c = bq[hd++]; y = (u8)(c >> 7); x = (u8)(c & 127); v = (u16)(d[c] + 1); h = hgt[y][x];
-#define EF_TRY(cond, off) if (cond) { ni = (u16)(c + (off)); nh = (&hgt[0][0])[ni]; if (nh && nh + 1 >= h && nh <= h + 1 && d[ni] == NOPATH) { d[ni] = v; bq[tl++] = ni; } }
+    c = queue[hd++]; y = (u8)(c >> 7); x = (u8)(c & 127); v = (u16)(d[c] + 1); h = hgt[y][x];
+#define EF_TRY(cond, off) if (cond) { ni = (u16)(c + (off)); nh = (&hgt[0][0])[ni]; if (nh && nh + 1 >= h && nh <= h + 1 && d[ni] == NOPATH) { d[ni] = v; queue[tl++] = ni; } }
     EF_TRY(x + 1 < W, 1) EF_TRY(x > 0, -1) EF_TRY(y + 1 < H, MAXW) EF_TRY(y > 0, -MAXW)
   }
+}
+static void march_to_cursor(void) {
+  u8 i;
+  etgt = 0;
+  // The map keeps running while the destination cursor is open.
+  if (etgt_a >= EAN || !ea[etgt_a].alive || ea[etgt_a].team) {
+    say("ARMY NO LONGER AVAILABLE"); sfx_deny(); return;
+  }
+  efield(cx, cy);
+  ea[etgt_a].ord = 1;
+  for (i = 0; i < EAN; i++)
+    if (ea[i].alive && !ea[i].team && ea[i].ord == 3) ea[i].ord = 1;
+  say("MARCHING!"); sfx_alarm();
 }
 static u8 step_down(u8 *x, u8 *y, u16 (*f)[MAXW]) { // one step to a neighbour with a smaller field value
   u8 k, bk = 255; u16 best = f[*y][*x];
@@ -647,6 +668,18 @@ static void spd_tag(u8 x) {                          // the game speed; with 2 p
   if (mp_on == 1) { u8 s = (u8)(mp_tleft / 60 > 99 ? 99 : mp_tleft / 60), c = s < 10 ? 8 : 9; pc(28, 17, (char)(s >= 10 ? '0' + s / 10 : ' '), c); pc(29, 17, (char)('0' + s % 10), c); return; }
   if (spd != 4) ps(x, 17, SPTAG[spd], 2);
 }
+static u8 army_hud(void) {
+  u8 i = next_friendly_army(0);
+  if (i == EAN) {
+    for (i = 0; i < EAN; i++)
+      if (ea[i].alive && ea[i].x == cx && ea[i].y == cy) break;
+    if (i == EAN) return 0;
+  }
+  psx(0, 19, ea[i].team ? RNAME[ea[i].team - 1] : "YOUR ARMY", ea[i].team ? 8 : 13);
+  p3(10, 19, a_size(&ea[i]), 1);
+  if (!ea[i].team) ps(20, 19, "\1 ORDERS", 1);
+  return 1;
+}
 static void ehud(void) {
   u8 i, x; u16 c = tcost();
   ov_fill(1, 1, 17, 19);
@@ -667,8 +700,8 @@ static void ehud(void) {
   if (etgt) { ps(0, 19, "MARCH WHERE?  \1 GO  \2 CANCEL", 2); return; }
   if (ebi[cy][cx]) { EB *b = &ebl[ebi[cy][cx] - 1]; x = psx(0, 19, BD[b->t].nm, 2);
     if (BD[b->t].jobs) { pc((u8)(x + 1), 19, (char)('0' + b->staff), 1); pc((u8)(x + 2), 19, '/', 15); pc((u8)(x + 3), 19, (char)('0' + BD[b->t].jobs), 1); }
-    ps(20, 19, "\1 OPEN", 1); return; }
-  for (i = 0; i < EAN; i++) if (ea[i].alive && ea[i].x == cx && ea[i].y == cy) { psx(0, 19, ea[i].team ? RNAME[ea[i].team - 1] : "YOUR ARMY", ea[i].team ? 8 : 13); p3(10, 19, a_size(&ea[i]), 1); if (!ea[i].team) ps(20, 19, "\1 ORDERS", 1); return; }
+    ps(19, 19, next_friendly_army(0) < EAN ? "\1 OPEN+ARMY" : "\1 OPEN", 1); return; }
+  if (army_hud()) return;
   for (i = 0; i < enriv; i++) if (ralive[i] && cx == rx[i] && cy == ry[i]) { psx(0, 19, RNAME[i], 8); ps(7, 19, "NEST  GUARDS", 1); p3(20, 19, rgar[i], 8); return; }
   if (ETER(cy, cx) == 1) ps(0, 19, "\1 BUILD  \3 ZOOM  \5 MENU", 1); else ps(0, 19, ETER(cy, cx) ? "ENEMY LAND" : "WILD LAND", 15);
 }
@@ -988,32 +1021,48 @@ static u8 emp_menu(void) {                         // START: 0 resume, 1 quit. A
   return r;
 }
 static void panel_open(void) {                     // \1 on a building or an army
-  u8 i, sel = 0, n = 0, act[6]; const char *lab[6]; EB *b = 0; EA *a = 0;
-  if (ebi[cy][cx]) b = &ebl[ebi[cy][cx] - 1];
-  for (i = 0; i < EAN; i++) if (ea[i].alive && !ea[i].team && ea[i].x == cx && ea[i].y == cy) a = &ea[i];
-  if (a && !b) {
-    lab[n] = "MARCH: PICK A PLACE"; act[n++] = 1; lab[n] = "ATTACK NEAREST RIVAL"; act[n++] = 2;
-    lab[n] = "GO HOME"; act[n++] = 3; lab[n] = "HOLD HERE"; act[n++] = 4;
-  } else if (b) {
-    if (b->t == B_NEST) { lab[n] = "FORM AN ARMY"; act[n++] = 10; lab[n] = "OPEN THE BUILD MENU"; act[n++] = 11; }
-    if (b->t == B_BARR) { lab[n] = "TRAIN 10 WARRIORS"; act[n++] = 20; if (nb_of[B_SPIT]) { lab[n] = "TRAIN 10 SPITTERS"; act[n++] = 21; } if (has_t(T_SHELL)) { lab[n] = "TRAIN 5 MAJORS"; act[n++] = 22; } }
-    if (b->t != B_NEST) { lab[n] = "DEMOLISH (HALF BACK)"; act[n++] = 30; }
-  } else return;
+  u8 i, sel = 0, building_sel = 0, pick = 0, slots[EAN], count = 0, orders;
+  EB *b = ebi[cy][cx] ? &ebl[ebi[cy][cx] - 1] : 0;
+  for (i = next_friendly_army(0); i < EAN; i = next_friendly_army(i + 1)) slots[count++] = i;
+  if (!b && !count) return;
+  orders = !b;
   hide_all(); vsync(); oam_flush(); ewait_clear();
   for (;;) {
+    u8 n = 0, act[5];
+    const char *lab[5];
+    EA *a = orders ? &ea[slots[pick]] : 0;
+    if (orders) {
+      lab[n] = "MARCH: PICK A PLACE"; act[n++] = 1; lab[n] = "ATTACK NEAREST RIVAL"; act[n++] = 2;
+      lab[n] = "GO HOME"; act[n++] = 3; lab[n] = "HOLD HERE"; act[n++] = 4;
+    } else {
+      if (b->t == B_NEST) { lab[n] = "FORM AN ARMY"; act[n++] = 10; lab[n] = "OPEN THE BUILD MENU"; act[n++] = 11; }
+      if (b->t == B_BARR) { lab[n] = "TRAIN 10 WARRIORS"; act[n++] = 20; if (nb_of[B_SPIT]) { lab[n] = "TRAIN 10 SPITTERS"; act[n++] = 21; } if (has_t(T_SHELL)) { lab[n] = "TRAIN 5 MAJORS"; act[n++] = 22; } }
+      if (b->t != B_NEST) { lab[n] = "DEMOLISH (HALF BACK)"; act[n++] = 30; }
+      if (count) { lab[n] = "ARMY ORDERS"; act[n++] = 5; }
+    }
     ov_fill(1, 3, 0, 19); ui_full();
-    if (b) { big(0, b->t == B_NEST ? "NEST" : "BUILDING"); ps(1, 2, BD[b->t].nm, 9); ps(1, 3, BD[b->t].d1, 3); ps(1, 4, BD[b->t].d2, 3);
+    if (!orders) { big(0, b->t == B_NEST ? "NEST" : "BUILDING"); ps(1, 2, BD[b->t].nm, 9); ps(1, 3, BD[b->t].d1, 3); ps(1, 4, BD[b->t].d2, 3);
       ps(1, 5, "HEALTH", 10); pn(8, 5, b->hp, 3); if (BD[b->t].jobs) { ps(12, 5, "WORKERS", 10); pc(20, 5, (char)('0' + b->staff), 3); pc(21, 5, '/', 10); pc(22, 5, (char)('0' + BD[b->t].jobs), 3); }
       if (b->t == B_NEST || b->t == B_BARR) { ps(1, 6, "GUARDS AT HOME", 10); p3(16, 6, (u16)(gw > 999 ? 999 : gw), 3); p3(20, 6, gs, 13); p3(24, 6, gm, 9); }
       if (b->t == B_WONDER) { ps(1, 6, "BUILT", 10); pn(8, 6, (u8)(wprog * 99 / 40), 9); ps(11, 6, "PERCENT", 10); } }
-    else { big(0, "YOUR ARMY"); ps(1, 2, "WARRIORS", 3); p3(12, 2, a->w, 9); ps(1, 3, "SPITTERS", 3); p3(12, 3, a->s, 13); ps(1, 4, "MAJORS", 3); p3(12, 4, a->m, 8); }
+    else { big(0, "YOUR ARMY"); ps(1, 2, "WARRIORS", 3); p3(12, 2, a->w, 9); ps(1, 3, "SPITTERS", 3); p3(12, 3, a->s, 13); ps(1, 4, "MAJORS", 3); p3(12, 4, a->m, 8);
+      if (count > 1) { ps(1, 6, "L/R ARMY", 10); pn(10, 6, pick + 1, 9); pc(12, 6, '/', 10); pn(13, 6, count, 9); } }
     pm_rule(7);
     for (i = 0; i < n; i++) { u8 y = (u8)(9 + i * 2); if (i == sel) BGMAP1[y * 32 + 1] = (u16)((ORN + 5) | (9 << 12)); ps(3, y, lab[i], i == sel ? 9 : 3); }
     if (act[sel] == 20) ps(1, 18, "COST 10 FOOD 5 DIRT", 10); else if (act[sel] == 21) ps(1, 18, "COST 5 FOOD 5 DIRT 5 AMBER", 10);
     else if (act[sel] == 22) ps(1, 18, "COST 10 FOOD 10 DIRT 10 AMBER", 10); else if (act[sel] == 10) ps(1, 18, "ALL GUARDS LEAVE AS AN ARMY", 10);
     ps(1, 19, "\1 DO IT   \2 BACK", 10);
     while (!ekey()) {}
-    if (emp_ & (J_B | J_START)) break;
+    if (emp_ & J_START) break;
+    if (emp_ & J_B) {
+      if (!orders || !b) break;
+      orders = 0; sel = building_sel; continue;
+    }
+    if (orders && (emp_ & (J_L | J_R))) {
+      if (emp_ & J_R) pick = pick + 1 < count ? pick + 1 : 0;
+      else pick = pick ? pick - 1 : count - 1;
+      continue;
+    }
     if (emp_ & J_UP) sel = sel ? sel - 1 : n - 1;
     if (emp_ & J_DOWN) sel = sel + 1 >= n ? 0 : sel + 1;
     if (emp_ & J_A) {
@@ -1023,8 +1072,9 @@ static void panel_open(void) {                     // \1 on a building or an arm
         if (bj == 255) { say("NO RIVALS LEFT"); break; } efield(rx[bj], ry[bj]); a->ord = 3; for (j = 0; j < EAN; j++) if (ea[j].alive && !ea[j].team && ea[j].ord == 1) ea[j].ord = 3; say("TO WAR!"); sfx_alarm(); break; }
       if (c == 3) { a->ord = 2; say("GOING HOME"); break; }
       if (c == 4) { a->ord = 0; break; }
+      if (c == 5) { building_sel = sel; orders = 1; sel = 0; continue; }
       if (c == 10) { if (!(gw + gs + gm)) { say("NO GUARDS TO SEND"); sfx_deny(); break; }
-        if (new_army(0, nestx[0], nesty[0], gw, gs, gm)) { gw = gs = gm = 0; say("ARMY FORMED! \1 ON IT: ORDERS"); sfx_spawn(); } else say("TOO MANY ARMIES"); break; }
+        if (new_army(0, nestx[0], nesty[0], gw, gs, gm)) { gw = gs = gm = 0; say("ARMY FORMED! OPEN NEST: ORDERS"); sfx_spawn(); } else say("TOO MANY ARMIES"); break; }
       if (c == 11) { u8 t = ecity ? city_build_menu() : build_menu(); if (t) eplace = t; break; }
       if (c == 20) { if (rf >= 10 && rd >= 5) { rf -= 10; rd -= 5; gw += 10; sfx_spawn(); } else sfx_deny(); }
       if (c == 21) { if (rf >= 5 && rd >= 5 && ra >= 5) { rf -= 5; rd -= 5; ra -= 5; gs += 10; sfx_spawn(); } else sfx_deny(); }
@@ -1257,15 +1307,14 @@ static u8 emp_input(u8 p, u16 k) {                 // one player's buttons this 
     emp_resume(); return 2;
   }
   if (etgt) {
-    if (pr & J_A) { EA *a = &ea[etgt_a]; u8 j; efield(cx, cy); if (a->alive) a->ord = 1; for (j = 0; j < EAN; j++) if (ea[j].alive && !ea[j].team && ea[j].ord == 3) ea[j].ord = 1; etgt = 0; say("MARCHING!"); sfx_alarm(); }
+    if (pr & J_A) march_to_cursor();
     if (pr & J_B) etgt = 0;
   } else if (eplace) {
     if ((pr & J_A) || ((k & J_A) && (mx != cx || my != cy) && eplace >= L_ZH)) { if (do_build(eplace, cx, cy)) s->built++; }
     if (pr & J_B) eplace = 0;
   } else {
     if (pr & J_A) {
-      u8 i, on = ebi[cy][cx] != 0;
-      for (i = 0; i < EAN; i++) if (ea[i].alive && !ea[i].team && ea[i].x == cx && ea[i].y == cy) on = 1;
+      u8 on = ebi[cy][cx] || next_friendly_army(0) < EAN;
       if (on) { lk_focus = p; panel_open(); lk_focus = 2; s->prev = 0x3FF; emp_resume(); return 2; }
       if (ETER(cy, cx) == 1) { u8 b; lk_focus = p; b = build_menu(); lk_focus = 2; if (b) eplace = b; s->prev = 0x3FF; emp_resume(); return 2; }
       say("NOT YOUR LAND"); sfx_deny();

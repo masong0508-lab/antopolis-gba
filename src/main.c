@@ -739,7 +739,12 @@ static const s16 SINT[256] = {                        // sin(a), 256 = 1.0, a in
 #define TB  16                                    // terrain tiles 16..339 (level * 81 + code)
 #define DEC 340                                   // decor: +0/+1 food, +2/+3 trail, +4..+12 nest mound (3x3)
 EWRAM static u16 bq[MAXW * MAXH];                 // BFS queue (cell = y << 7 | x)
-EWRAM static union { s16 f[MAXH][MAXW]; u8 b[240 * 160]; } gen_scratch;   // map generator scratch / battle picture
+// Generation, battle painting and synchronous army routing use this storage at separate times.
+EWRAM static union {
+  s16 f[MAXH][MAXW];
+  u8 b[240 * 160];
+  u16 route_queue[MAXW * MAXH];
+} gen_scratch;
 #define fld (gen_scratch.f)
 static u8 dist(u8 a, u8 b) { return a > b ? a - b : b - a; }
 static u8 is_nest(u8 x, u8 y) { return (x == nestx[0] && y == nesty[0]) || (x == nestx[1] && y == nesty[1]); }

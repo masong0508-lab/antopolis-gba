@@ -556,8 +556,8 @@ static void chud(void) {
     ps(18, 19, "\1 PUT \2 STOP", 1); return;
   }
   if (etgt) { ps(0, 19, "MARCH WHERE?  \1 GO  \2 CANCEL", 2); return; }
-  if (ebi[cy][cx]) { EB *b = &ebl[ebi[cy][cx] - 1]; psx(0, 19, BD[b->t].nm, 2); ps(19, 19, "\1 OPEN", 1); return; }
-  { u8 i; for (i = 0; i < EAN; i++) if (ea[i].alive && ea[i].x == cx && ea[i].y == cy) { psx(0, 19, ea[i].team ? RNAME[ea[i].team - 1] : "YOUR ARMY", ea[i].team ? 8 : 13); p3(10, 19, a_size(&ea[i]), 1); return; } }
+  if (ebi[cy][cx]) { EB *b = &ebl[ebi[cy][cx] - 1]; psx(0, 19, BD[b->t].nm, 2); ps(19, 19, next_friendly_army(0) < EAN ? "\1 OPEN+ARMY" : "\1 OPEN", 1); return; }
+  if (army_hud()) return;
   if (ETUN(cy, cx)) { ps(0, 19, "TUNNEL", 2); ps(15, 19, "\1 BUILD \2 INFO", 1); return; }
   if (EZN(cy, cx)) {
     const char *why = grow_block(cx, cy); u16 pp, jj; u8 ff;
@@ -1129,7 +1129,7 @@ static u8 city_input(u8 p, u16 k) {                // one player's buttons this 
     city_resume(); return 2;
   }
   if (etgt) {
-    if (pr & J_A) { EA *a = &ea[etgt_a]; u8 j; efield(cx, cy); if (a->alive) a->ord = 1; for (j = 0; j < EAN; j++) if (ea[j].alive && !ea[j].team && ea[j].ord == 3) ea[j].ord = 1; etgt = 0; say("MARCHING!"); sfx_alarm(); }
+    if (pr & J_A) march_to_cursor();
     if (pr & J_B) etgt = 0;
   } else if (eplace) {
     u8 drag = eplace == L_TUN || eplace == L_DOZE || (eplace >= L_ZH && eplace <= L_ZX);
@@ -1137,8 +1137,7 @@ static u8 city_input(u8 p, u16 k) {                // one player's buttons this 
     if (pr & J_B) eplace = 0;
   } else {
     if (pr & J_A) {
-      u8 i, on = ebi[cy][cx] != 0;
-      for (i = 0; i < EAN; i++) if (ea[i].alive && !ea[i].team && ea[i].x == cx && ea[i].y == cy) on = 1;
+      u8 on = ebi[cy][cx] || next_friendly_army(0) < EAN;
       lk_focus = p;
       if (on) { panel_open(); lk_focus = 2; s->prev = 0x3FF; city_resume(); return 2; }
       if (hgt[cy][cx] && (ecity == 1 || ETER(cy, cx) == 1)) { u8 b = city_build_menu(); lk_focus = 2; if (b) eplace = b; s->prev = 0x3FF; city_resume(); return 2; }
