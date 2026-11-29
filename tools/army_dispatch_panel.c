@@ -19,7 +19,7 @@ static u8 ebi[32][32],cx=6,cy=8,nestx[2]={6,26},nesty[2]={8,23},
 static u16 emp_,gw=20,gs,gm,wprog,rf,rd,ra,BGMAP1[640]; static s32 cash;
 static char screen[20][31];
 static const u16 *keys;
-static unsigned remaining;
+static unsigned remaining, denial_sounds;
 static u8 route_x, route_y;
 static const char *message;
 #define has_t(t) (shell)
@@ -35,7 +35,7 @@ static const char *message;
 #define dist(a,b) abs((a)-(b))
 #define efield(x,y) ((void)(route_x=(x)),(void)(route_y=(y)))
 #define sfx_alarm() ((void)0)
-#define sfx_deny() ((void)0)
+#define sfx_deny() (++denial_sounds)
 #define sfx_spawn() ((void)0)
 #define city_build_menu() 7
 #define build_menu() 6
@@ -114,10 +114,12 @@ int main(void) {
         for (int invalid=0; invalid<3; invalid++) {
             etgt=1; etgt_a=(invalid==2 ? EAN : 2);
             ea[0].ord=3; ea[2].alive=(invalid==1); ea[2].team=(invalid==1); ea[2].ord=0;
-            route_x=18; route_y=20; message=0;
+            route_x=18; route_y=20; message=0; denial_sounds=0;
             target_inputs[mode](J_A);
             assert(!etgt && route_x==18 && route_y==20);
-            assert(ea[0].ord==3 && ea[2].ord==0 && message && strcmp(message,"MARCHING!"));
+            assert(ea[0].ord==3 && ea[2].ord==0);
+            assert(message && strcmp(message,"ARMY NO LONGER AVAILABLE")==0);
+            assert(denial_sounds==1);
         }
         etgt=1; etgt_a=2; ea[2].alive=1; ea[2].team=0;
         target_inputs[mode](J_B);
