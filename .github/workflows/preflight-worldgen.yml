@@ -18,6 +18,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply and verify exact candidate source tree
         run: |
+          cd "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse --is-inside-work-tree
           git apply --check tools/preflight-worldgen.patch
           git apply --index tools/preflight-worldgen.patch
           git rm --cached tools/preflight-worldgen.patch .github/workflows/preflight-worldgen.yml
@@ -38,6 +41,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply and verify exact candidate source tree
         run: |
+          cd "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse --is-inside-work-tree
           git apply --check tools/preflight-worldgen.patch
           git apply --index tools/preflight-worldgen.patch
           git rm --cached tools/preflight-worldgen.patch .github/workflows/preflight-worldgen.yml
@@ -53,6 +59,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply and verify exact candidate source tree
         run: |
+          cd "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse --is-inside-work-tree
           git apply --check tools/preflight-worldgen.patch
           git apply --index tools/preflight-worldgen.patch
           git rm --cached tools/preflight-worldgen.patch .github/workflows/preflight-worldgen.yml
