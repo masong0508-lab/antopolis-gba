@@ -14,18 +14,19 @@ static uint8_t food_patch_pick(const char *cells, uint8_t width,
                                uint8_t height, uint8_t *px,
                                uint8_t *py) {
   uint8_t x,y,n=0,i;
-  uint16_t total=0, sectors=0, bit;
+  uint16_t sectors=0, bit;
   if (width < 1u || height < 1u) return 0;
+  /* Collect sparse centers during the first scan. Only a seventeenth
+     berry requires the original dense-sector selection. */
   for(y=0;y<height;++y) for(x=0;x<width;++x)
-    if(cells[(uint16_t)y*width+x]=='f') ++total;
+    if(cells[(uint16_t)y*width+x]=='f') {
+      if(n==FOOD_PATCH_LIMIT) goto dense;
+      px[n]=x; py[n]=y; ++n;
+    }
+  return n;
 
-  if(total<=FOOD_PATCH_LIMIT) {
-    for(y=0;y<height;++y) for(x=0;x<width;++x)
-      if(cells[(uint16_t)y*width+x]=='f') {
-        px[n]=x; py[n]=y; ++n;
-      }
-    return n;
-  }
+dense:
+  n=0;
   /* One candidate per world sector, preserving the 4x4 atlas and
      respecting non-square maps (32x96, 96x32, etc.). */
   for(y=0;y<height;++y) for(x=0;x<width;++x)

@@ -27,6 +27,7 @@ test:
 	python3 tools/test_colony_foraging_source.py
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_food_patch.c -o build/test_food_patch
 	./build/test_food_patch
+	python3 tools/test_worldgen_workload.py
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_editor_nest.c -o build/test_editor_nest
 	./build/test_editor_nest
 	python3 tools/test_editor_menu_cache.py
