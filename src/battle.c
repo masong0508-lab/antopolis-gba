@@ -142,6 +142,13 @@ static void bhud(u8 *dst) {                        // top line: YOU 312   287 RE
   bnum(b, bn[1]); bbtext(dst, 150, 2, b, BC_GOLD); bbtext(dst, 190, 2, ebat_name, BC_TXT);
   bbtext(dst, 98, 2, "VS", BC_TXT);
 }
+/* The HUD is part of the background. Fallen ants are always below
+   its 12-row strip; only a changed compacted survivor count needs repainting. */
+static void bcompact_hud(void) {
+  u16 before0 = bn[0], before1 = bn[1];
+  bcompact();
+  if (bn[0] != before0 || bn[1] != before1) bhud(bbg);
+}
 static u8 battle_won(void) {
   // Preserve the existing returned result, including its tie rule.
   return (u8)(bn[1] == 0 || (bn[0] > 0 && bn[0] >= bn[1]));
@@ -187,7 +194,7 @@ static u8 battle(u16 *aw, u16 *as, u16 *am, u16 *ew, u16 *es, u16 *em, u8 terr, 
         if (bshn < 24) { BShot *q = &bsh[bshn++]; q->x = 10 << 4; q->y = (s16)((34 + (rnd() % 4) * 30) << 4); q->tx = ba[t].x; q->ty = ba[t].y; q->t = 8; }
         ba[t].hp = 0; bpx8(bbg, ba[t].x >> 4, ba[t].y >> 4, BC_DEAD);
       }
-      if (!(fr & 7)) { bcompact(); bhud(bbg); }
+      if (!(fr & 7)) { bcompact_hud(); }
       DMAR(3, 0) = (u32)bbg; DMAR(3, 4) = (u32)pg; DMAR(3, 8) = DMA_ON | DMA_W32 | (240 * 160 / 4);
       bdraw(pg);
       for (k = 0; k < bshn; ) { if (bsh[k].t) { bsh[k].t--; k++; } else bsh[k] = bsh[--bshn]; }
