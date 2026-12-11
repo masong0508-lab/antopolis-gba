@@ -27,7 +27,11 @@ def function(source, name):
 assert "if (bn[0] + bn[1] <= 600u) { bstep(par); par ^= 1; }" in battle
 assert "if (bcount > 600)" not in battle
 assert "bstep(par); par ^= 1;" in battle
-assert "if (!(fr & 7)) { bcompact(); bhud(bbg); }" in battle
+# Compaction still happens on the original cadence. The HUD may reuse its
+# unchanged count labels; the background casualty marks lie below the HUD.
+assert ("if (!(fr & 7)) { bcompact(); bhud(bbg); }" in battle or
+        ("if (!(fr & 7)) { bcompact_hud(); }" in battle and
+         "if (bn[0] != before0 || bn[1] != before1) bhud(bbg);" in battle))
 
 FIXTURE = r"""
 #include <stdint.h>
