@@ -217,6 +217,20 @@ static void fire_any(void) {                       // set a random grown square 
     }
   }
 }
+/* A flood only changes its own cells (the water tile, lower building
+   levels, damaged buildings), so redraw the box around them, not all
+   1024 cells of the map window, which froze the game for about eight frames. */
+static void flood_redraw(void) {
+  u8 i, x0 = 255, y0 = 255, x1 = 0, y1 = 0; s16 a, b;
+  for (i = 0; i < NFLOOD; i++) {
+    u16 c = flcell[i]; u8 x = (u8)(c & 127), y = (u8)(c >> 7);
+    if (c == 0xFFFF) continue;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  if (x0 > x1) return;
+  for (b = (s16)(y0 - 2); b <= y1 + 2; b++) for (a = (s16)(x0 - 2); a <= x1 + 2; a++)
+    if (a >= 0 && b >= 0 && a < W && b < H) draw_cell((u8)a, (u8)b);
+}
 static void flood_any(void) {
   u16 k; u8 x, y, n = 0; s8 a, b;
   for (k = 0; k < 400; k++) { x = (u8)(rnd() % W); y = (u8)(rnd() % H); if (!hgt[y][x]) break; }
@@ -228,7 +242,7 @@ static void flood_any(void) {
       if (ebi[b][a] && ebl[ebi[b][a] - 1].t != B_NEST) { EB *e = &ebl[ebi[b][a] - 1]; e->hp = (u8)(e->hp / 2 + 1); }
     }
   for (; n < NFLOOD; n++) flcell[n] = 0xFFFF;
-  fltime = 60; alt = 240; alx = x; aly = y; say("FLOOD! LOW GROUND IS UNDER WATER"); sfx_flood(); shk = 12; win_all();
+  fltime = 60; alt = 240; alx = x; aly = y; say("FLOOD! LOW GROUND IS UNDER WATER"); sfx_flood(); shk = 12; flood_redraw();
 }
 static void cavein_any(void) {
   u16 k; u8 x, y; s8 a, b;
@@ -503,7 +517,7 @@ static void city_tick(void) {                      // every game tick: the scan,
   scan_rows((u8)((H + 23) / 24));
   if ((gt & 15) == 0 && mana < MANA_MAX && ecity == 2) mana++;
   if (cfires_n && (gt & 3) == 0) city_fires_tick();
-  if (fltime && !--fltime) { win_all(); say("THE FLOOD IS GONE"); }
+  if (fltime && !--fltime) { flood_redraw(); say("THE FLOOD IS GONE"); }
   if (bt_on && bt_age < 8) bt_age++;
   if (bt_on && (gt % 3) == 0) {                    // the beetle walks, eats what it steps on, guards bite it
     s8 nx, ny;

@@ -14,8 +14,11 @@ measured.
 
 Empire and City were also measured in the emulator: both kept one loop
 per frame in early Story and City scenario games. City drops one frame
-at each month's report and pauses about eight frames when a flood
-redraws the map.
+at each month's report. A City flood used to redraw the whole map
+window and froze the game for about eight frames when it started and
+five when it ended; it now redraws only the flooded area (`flood_redraw`
+in `src/city.c`), and both pauses are two frames. The map tiles came out
+identical to the full redraw in the emulator check.
 
 ## Faster ANT EYE frames (GBA, December 2026)
 
