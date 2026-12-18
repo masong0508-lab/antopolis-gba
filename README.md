@@ -1,3 +1,22 @@
+## ANT EYE sees farther (GBA, December 2026)
+
+Berries and scenery now show up to 16 squares away in ANT EYE, the
+same distance as ants and nests (it was 10). The far ones fade into the
+distance haze, so they no longer pop in close to you. The berry compass
+and the "FIND FOOD" hint also look 16 squares out.
+
+The bigger search stays cheap: four-cell runs out of view are skipped
+with one test (`eye_run_in_view`, proven in `tools/test_eye_cull.c`),
+the berry scan reads four cells per load, and the cheap thinning test
+runs before any memory read. In the local mGBA run (clang build) ANT EYE
+still ran at 0.997 loops per emulated frame. Hardware speed was not
+measured.
+
+Empire and City were also measured in the emulator: both kept one loop
+per frame in early Story and City scenario games. City drops one frame
+at each month's report and pauses about eight frames when a flood
+redraws the map.
+
 ## Faster ANT EYE frames (GBA, December 2026)
 
 ANT EYE now does about half as much work per frame, with the same

@@ -119,7 +119,7 @@ __attribute__((used)) static const char sram_tag[] = "SRAM_V113";   // tells emu
 
 typedef struct { u8 x, y, team, alive, carry, sol, ox, oy, age, fl; } Ant;   // ox/oy/age: last cell + slices since the step (smooth walking), fl = faces left
 static u8 mw = 32, mh = 32;                                       // world size in cells (32..96 each)
-EWRAM static u8 hgt[MAXH][MAXW], food[MAXH][MAXW], ph[MAXH][MAXW];
+EWRAM __attribute__((aligned(4))) static u8 hgt[MAXH][MAXW], food[MAXH][MAXW], ph[MAXH][MAXW];   // rows word aligned: ANT EYE reads food four cells at a time
 EWRAM static u16 dbuf[3][MAXH][MAXW];    // three distance maps: one per team in use + one being worked on in the background
 static u16 (*dnp[2])[MAXW] = {dbuf[0], dbuf[1]};   // dnp[t][y][x] = walking distance to team t's nest (NOPATH = cannot get there)
 #define NOPATH 0xFFFF
@@ -313,6 +313,7 @@ static void music_update(void), tm_update(void);
 static void vsync(void) { while (VCOUNT >= 160); while (VCOUNT < 160); music_update(); tm_update(); }
 
 // ---------- sprites (shadow OAM, copied in VBlank) ----------
+typedef u32 __attribute__((may_alias)) u32a;   // a word read of byte arrays
 static u16 oam[128 * 4] __attribute__((aligned(4)));   // word aligned for the DMA copy below
 static void spr(u8 s, int x, int y, u8 tile, u8 pal, u8 pri, u8 flip) {
   oam[s * 4] = (u16)(y & 0xFF); oam[s * 4 + 1] = (u16)((x & 0x1FF) | (flip ? 0x1000 : 0));
@@ -2115,16 +2116,22 @@ static void espr(int cx, int cy, u16 tile, u8 pal, u8 sz, u8 m) {   // one affin
 // compass goal), then sparse scenery. This is the busiest loop of ANT EYE,
 // so it runs from fast IWRAM; it only calls eo_add, which is in IWRAM too.
 IWRAM static void eye_scan_cells(u8 vx, u8 vy, s32 ux, s32 uy, s32 cs, s32 sn) {
-  u8 x0 = vx > 10 ? vx - 10 : 0, y0 = vy > 10 ? vy - 10 : 0, x, y;
-  u8 x1 = (u8)(vx + 10 < W ? vx + 10 : W - 1), y1 = (u8)(vy + 10 < H ? vy + 10 : H - 1);
+  u8 x0 = vx > EYE_SCAN_R ? vx - EYE_SCAN_R : 0, y0 = vy > EYE_SCAN_R ? vy - EYE_SCAN_R : 0, x, y;
+  u8 x1 = (u8)(vx + EYE_SCAN_R < W ? vx + EYE_SCAN_R : W - 1), y1 = (u8)(vy + EYE_SCAN_R < H ? vy + EYE_SCAN_R : H - 1);
   u16 bd = 999;
   // Prioritize *playable* landmarks. With the fixed 80-object pool, early decorations
   // previously crowded out later food pickups. Collect all visible food first.
-  for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) {
-    if (!food[y][x] || !hgt[y][x] || is_nest(x, y)) continue;   // most cells hold no berry: test that first
-    eo_add((s32)x * 256 + 128, (s32)y * 256 + 128, 4, 0, 0, ux, uy, cs, sn);
-    { u16 dd = (u16)(dist(x, vx) + dist(y, vy));
-      if (dd < bd) { bd = dd; efx = x; efy = y; ehas_f = 1; } }
+  for (y = y0; y <= y1; y++) {
+    const u8 *row = food[y]; u8 xa;
+    for (xa = (u8)(x0 & ~3); xa <= x1; xa = (u8)(xa + 4)) {
+      if (!*(const u32a *)(row + xa)) continue;      // most rows are bare: four cells per read
+      for (x = xa; x < xa + 4; x++) {
+        if (x < x0 || x > x1 || !row[x] || !hgt[y][x] || is_nest(x, y)) continue;
+        eo_add((s32)x * 256 + 128, (s32)y * 256 + 128, 4, 0, 0, ux, uy, cs, sn);
+        { u16 dd = (u16)(dist(x, vx) + dist(y, vy));
+          if (dd < bd) { bd = dd; efx = x; efy = y; ehas_f = 1; } }
+      }
+    }
   }
   // Sparse, deterministic scenery: keep the paths readable and avoid OAM clutter.
   // Depth and side of each cell centre are stepped across the window, so cells
@@ -2134,15 +2141,24 @@ IWRAM static void eye_scan_cells(u8 vx, u8 vy, s32 ux, s32 uy, s32 cs, s32 sn) {
     s32 rowD = rdx * cs + rdy * sn, rowS = -rdx * sn + rdy * cs;
     for (y = y0; y <= y1; y++, rowD += sn * 256, rowS += cs * 256) {
       s32 cD = rowD, cS = rowS;
+      u8 run_end = x0;
       for (x = x0; x <= x1; x++, cD += cs * 256, cS -= sn * 256) {
-        u8 h = hgt[y][x], r, t = 255;
-        if (!h || food[y][x]) continue;
-        if (!eye_cell_in_view(cD >> 8, cS >> 8) || is_nest(x, y)) continue;
+        u8 h, r, t = 255;
+        if (x == run_end) {                            // a run of four cells out of view is skipped at once
+          run_end = (u8)(x + 4);
+          if (!eye_run_in_view((cD + cs * 384) >> 8, (cS - sn * 384) >> 8)) {
+            x = (u8)(x + 3); cD += cs * 768; cS -= sn * 768; continue;
+          }
+        }
+        if (!eye_cell_in_view(cD >> 8, cS >> 8)) continue;   // registers only: most cells end here
         // Level of detail for background only. Near scenery remains full;
         // far decorations are thinned deterministically to preserve food,
         // nest and ant visibility and avoid needless projection/OAM costs.
+        // (All of these tests only filter, so cheap ones go first.)
         if (!eye_decor_visible((u8)(dist(x, vx) + dist(y, vy)),
                                (u8)(x ^ (y << 1)))) continue;
+        h = hgt[y][x];
+        if (!h || food[y][x] || is_nest(x, y)) continue;
         r = ehash(x, y);
         // Shore reeds only proliferate beside ACTUAL water. Other
         // landmarks remain sparse and tied to their terrain class.

@@ -10,10 +10,20 @@
    cell can pass eo_add's own checks (200 <= d <= 16 * 256 and
    |sd| <= d * 3 / 2 + 256), so skipping that cell never removes a visible sprite. */
 #define EYE_CELL_SLACK 184
-static inline uint8_t eye_cell_in_view(int32_t dc, int32_t sdc) {
-  int32_t near_d = dc + EYE_CELL_SLACK, side = sdc < 0 ? -sdc : sdc;
-  if (near_d < 200 || dc - EYE_CELL_SLACK > 16 * 256) return 0;
-  if (side - EYE_CELL_SLACK > near_d * 3 / 2 + 257) return 0;
+/* Berries and scenery are looked for this many cells around the viewer, the same
+   16-cell reach that ants, nests and every other ANT EYE sprite already have. */
+#define EYE_SCAN_R 16
+static inline uint8_t eye_in_view_slack(int32_t dc, int32_t sdc, int32_t slack) {
+  int32_t near_d = dc + slack, side = sdc < 0 ? -sdc : sdc;
+  if (near_d < 200 || dc - slack > 16 * 256) return 0;
+  if (side - slack > near_d * 3 / 2 + 257) return 0;
   return 1;
 }
+static inline uint8_t eye_cell_in_view(int32_t dc, int32_t sdc) { return eye_in_view_slack(dc, sdc, EYE_CELL_SLACK); }
+/* A run of four cells along x, tested at its middle (1.5 cells from the first
+   centre). Each cell centre is within 1.5 * 256 = 384 of the middle on both axes,
+   plus 4 for floor rounding, so with slack 184 + 388 a skipped run holds only
+   cells that eye_cell_in_view would skip too (checked by tools/test_eye_cull.c). */
+#define EYE_RUN_SLACK (EYE_CELL_SLACK + 388)
+static inline uint8_t eye_run_in_view(int32_t dc, int32_t sdc) { return eye_in_view_slack(dc, sdc, EYE_RUN_SLACK); }
 #endif
