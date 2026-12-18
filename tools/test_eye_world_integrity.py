@@ -32,6 +32,7 @@ def function(source: str, name: str) -> str:
 FIXTURE = r"""
 #include <assert.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32;
@@ -40,6 +41,7 @@ typedef int8_t s8; typedef int16_t s16; typedef int32_t s32;
 #define MAXW 128
 #define MAXH 96
 #define FT8 177
+#define EYE_SHORE (FT8 + 14)
 enum { FX_PUFF, FX_SPLASH };
 typedef struct { u8 x, y, alive, team; } Ant;
 static Ant ant[MAXA];
@@ -80,9 +82,17 @@ static void assert_dry_art(void) {
       fox = view == 0 ? -32 : view == 1 ? 0 : view == 2 ? (s16)W - 48 : (s16)W - 1;
       foy = view == 0 ? -32 : view == 1 ? 0 : view == 2 ? (s16)H - 48 : (s16)H - 1;
       floor_map(vram.cells);
-      for (i = 0; i < 2048; i++) {
-        hash = (hash ^ (vram.cells[i] & 255)) * 16777619u;
-        hash = (hash ^ (vram.cells[i] >> 8)) * 16777619u;
+      for (i = 0; i < 4096; i++) {
+        u8 tile = (u8)(vram.cells[i / 2] >> ((i & 1) * 8));
+        if (tile == EYE_SHORE) {
+          u8 wx = (u8)(fox + i % 64), wy = (u8)(foy + i / 64);
+          assert(wx < W && wy < H && hgt[wy][wx] == 0);
+          assert((wx > 0 && hgt[wy][wx-1]) || (wx+1 < W && hgt[wy][wx+1]) ||
+                 (wy > 0 && hgt[wy-1][wx]) || (wy+1 < H && hgt[wy+1][wx]));
+          // Remove only new shoreline indices for the original golden map.
+          tile = (u8)(FT8 + ((wx * 7 + wy * 13 + ((wx * wy) >> 2)) & 1));
+        }
+        hash = (hash ^ tile) * 16777619u;
       }
     }
   }
@@ -109,14 +119,12 @@ static void cache_updates(void) {
         floor_changed((u8)wx, (u8)wy);
         floor_map(rebuilt);
         assert(memcmp(rebuilt, vram.cells, sizeof rebuilt) == 0);
-        // A targeted patch must never rewrite another cache entry, even
-        // when the adjacent packed byte has a deliberately arbitrary value.
-        for (i = 0; i < 2048; i++) {
-          s16 lx = wx - fox, ly = wy - foy;
-          if (lx >= 0 && lx < 64 && ly >= 0 && ly < 64 && i == ly * 32 + lx / 2) {
-            u16 mask = (lx & 1) ? 0x00FF : 0xFF00;
-            assert((before[i] & mask) == (vram.cells[i] & mask));
-          } else assert(before[i] == vram.cells[i]);
+        // Every unaffected packed byte must keep its previous value.
+        for (i = 0; i < 4096; i++) {
+          int px = fox + i % 64, py = foy + i / 64;
+          u16 mask = (i & 1) ? 0xFF00 : 0x00FF;
+          if (abs(px - wx) + abs(py - wy) > 1)
+            assert((before[i / 2] & mask) == (vram.cells[i / 2] & mask));
         }
         guards();
       }
@@ -130,12 +138,15 @@ static void cache_updates(void) {
   assert(memcmp(before, vram.cells, sizeof before) == 0);
   eye_tab = vram.cells;
   for (n = 0; n < 2; n++) {
-    u8 x = (u8)(32 + n); u16 offset = 16 * 32 + (x - 16) / 2;
+    u8 x = (u8)(32 + n);
     memcpy(before, vram.cells, sizeof before);
     floor_changed(x, 32);
-    for (i = 0; i < 2048; i++) if (i != offset) assert(before[i] == vram.cells[i]);
-    assert((n ? vram.cells[offset] & 255 : vram.cells[offset] >> 8) ==
-           (n ? before[offset] & 255 : before[offset] >> 8));
+    for (i = 0; i < 4096; i++) {
+      int px = fox + i % 64, py = foy + i / 64;
+      u16 mask = (i & 1) ? 0xFF00 : 0x00FF;
+      if (abs(px-x) + abs(py-32) > 1)
+        assert((before[i/2] & mask) == (vram.cells[i/2] & mask));
+    }
   }
   guards();
 }
@@ -146,7 +157,7 @@ static void water_by_nests(void) {
   assert(floor_cell(4, 4) == FT8 + 13);
   assert(floor_cell(3, 4) == FT8 + 12);
   hgt[4][3] = 0;
-  tile = floor_cell(3, 4); assert(tile == FT8 || tile == FT8 + 1);
+  tile = floor_cell(3, 4); assert(tile == EYE_SHORE);
   hgt[4][4] = 0; assert(floor_cell(4, 4) == FT8 + 13);
   for (h = 1; h <= 3; h++) { hgt[4][3] = h; assert(floor_cell(3, 4) == FT8 + 12); }
 }
@@ -288,7 +299,7 @@ def main() -> None:
     source = (root / "src/main.c").read_text()
     mp = (root / "src/mp.c").read_text()
     names = ["dist", "is_nest", "near_nest", "apr", "die", "ant_drown",
-             "floor_cell", "floor_map", "floor_changed", "vok", "can_go", "eye_space", "eye_walk"]
+             "floor_cell", "floor_map", "floor_patch_span", "floor_changed", "vok", "can_go", "eye_space", "eye_walk"]
     program = FIXTURE + "\n".join(function(source, name) for name in names)
     program += "\n" + function(mp, "mp_pilot_near") + "\n" + function(mp, "mp_pilot_next") + TESTS
     with tempfile.TemporaryDirectory(prefix="antopolis-world-") as folder:

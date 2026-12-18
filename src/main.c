@@ -7,8 +7,9 @@
 #include "logo.h"
 #include "ambient_water.h"
 #include "world_variation.h"
-#include "eye_floor_detail.h"
+#include "eye_floor_baked.h"
 #include "eye_scene_motion.h"
+#include "eye_orbit.h"
 #include "terrain_food.h"
 #include "food_patch.h"  // evenly sample authored Map Maker berries across large maps
 #include "editor_nest.h" // keep both queen starts distinct after Map Maker resizes
@@ -172,7 +173,7 @@ static u32 mrnd(void) {
 // ---------- OPTIONS (title: R, or the pause menu). Saved on the cartridge. ----------
 enum { O_PRESET, O_ANTS, O_AP, O_REFILL, O_REDN, O_REDATK, O_MYATK, O_HEARTS, O_DIS, O_ELECT, O_PERKS, O_FOOD, O_REGROW, O_TIME,
        O_GSPD, O_CURSOR, O_HINTS, O_ALERTS, O_TRAILS, O_SHAKE, O_POPS, O_PANEL, O_ANTCOL, O_MUSIC, O_SFX, O_EYESPD, O_SKY,
-       O_FACTS, O_PZ, O_PZEL, O_PZREB, O_PZCOUP, O_PZPOW, O_PZHID, O_PZEVT, O_PZDIF, O_PZLOSE, NOPT };   // (O_FACTS.. live in the 2nd SRAM block)
+       O_FACTS, O_PZ, O_PZEL, O_PZREB, O_PZCOUP, O_PZPOW, O_PZHID, O_PZEVT, O_PZDIF, O_PZLOSE, O_EYEVIEW, NOPT };   // (O_FACTS.. live in the 2nd SRAM block)
 typedef struct { const char *name, *vals; u8 def; const char *h1, *h2; } Opt;
 static const Opt OPTS[NOPT] = {
   {"PRESET",        "CUSTOM|KIDS|CLASSIC|HARD", 2, "SETS THE GAME RULES BELOW", "KIDS: GENTLE  HARD: TOUGH"},
@@ -212,6 +213,7 @@ static const Opt OPTS[NOPT] = {
   {"PALACE EVENTS", "OFF|RARE|NORMAL|OFTEN",    2, "SURPRISES WITH 2 CHOICES:", "SPIES STRIKES PROPHETS"},
   {"GROUPS ARE",    "EASY|NORMAL|DEMANDING",    1, "HOW HARD IT IS TO KEEP", "EVERY GROUP HAPPY"},
   {"IF YOU FALL",   "GAME OVER|COME BACK",      0, "LOSE A VOTE OR A COUP:", "THE END  OR EXILE + RETURN"},
+  {"ANT EYE VIEW", "CHASE|ORIGINAL", 0, "CHASE: HOLD SELECT TO ORBIT", "ORIGINAL: FIRST PERSON"},
 };
 static u8 opt[NOPT];
 #define NCHT 23
@@ -779,6 +781,7 @@ static u8 sstate(u8 h, s8 x, s8 y) {              // how one side of a cell at l
   if (n >= h) return 0;
   return (h - n >= 2) ? 2 : 1;
 }
+static void floor_changed_batch(s16 left, s16 top, const u8 *changed, u8 side);
 static void floor_changed(u8 x, u8 y);           // update a changed cell only when the first-person floor is active
 static void draw_cell(u8 x, u8 y) {
   u8 h; u16 c;
@@ -935,14 +938,16 @@ static void pick(u8 i) {
   sfx_mana(); say("PERK TAKEN!");
 }
 static void hit(u8 px, u8 py, u8 q) {            // 3x3 patch: every tile sinks one level; q = earthquake (each tile up or down)
-  s8 x, y; u8 before;
+  s8 x, y; u8 before, changed[5] = {0};
+  s16 left = (s16)px - 2, top = (s16)py - 2;
   for (y = (s8)py - 1; y <= (s8)py + 1; y++) for (x = (s8)px - 1; x <= (s8)px + 1; x++)
     if (x >= 0 && y >= 0 && x < W && y < H && !is_nest(x, y)) {
       before = hgt[y][x];
       if (q && (rnd() & 1)) { if (hgt[y][x] < 3) hgt[y][x]++; } else if (hgt[y][x]) hgt[y][x]--;
       food[y][x] = (u8)TERRAIN_FOOD_AFTER(hgt[y][x], food[y][x]);
-      if (before != hgt[y][x]) floor_changed((u8)x, (u8)y);
+      if (before != hgt[y][x]) changed[y-top] |= (u8)(1u << (x-left));
     }
+  floor_changed_batch(left, top, changed, 5);
   for (y = (s8)py - 2; y <= (s8)py + 2; y++) for (x = (s8)px - 2; x <= (s8)px + 2; x++)
     if (x >= 0 && y >= 0 && x < W && y < H) draw_cell(x, y);
   pdirty = 1; shk = 16;
@@ -1445,17 +1450,19 @@ static void offering(void) {
 }
 static void flood(void) {
   s8 x, y;
-  u8 drowned = 0;
+  u8 drowned = 0, changed[7] = {0};
   if (mana < fcost) { sfx_deny(); say(fcost == 4 ? "FLOOD NEEDS 4 AP" : "FLOOD NEEDS 8 AP"); return; }
   mana -= fcost; sfx_flood(); tev |= 8; shk = 10; st_flood++;
   { s8 r = (s8)(cht[20] ? 2 : 1);
+  s16 left = (s16)cx - r - 1, top = (s16)cy - r - 1;
   for (y = (s8)cy - r; y <= (s8)cy + r; y++) for (x = (s8)cx - r; x <= (s8)cx + r; x++)
     if (x >= 0 && y >= 0 && x < W && y < H && hgt[y][x] && !is_nest(x, y)) {
       hgt[y][x]--;
       if (TERRAIN_FOOD_DROWNED(hgt[y][x], food[y][x])) drowned = 1;
       food[y][x] = (u8)TERRAIN_FOOD_AFTER(hgt[y][x], food[y][x]);
-      floor_changed((u8)x, (u8)y);
+      changed[y-top] |= (u8)(1u << (x-left));
     }
+  floor_changed_batch(left, top, changed, (u8)(r * 2 + 3));
   for (y = (s8)cy - r - 1; y <= (s8)cy + r + 1; y++) for (x = (s8)cx - r - 1; x <= (s8)cx + r + 1; x++)
     if (x >= 0 && y >= 0 && x < W && y < H) draw_cell(x, y); }
   pdirty = 1;
@@ -1796,9 +1803,15 @@ typedef struct { u32 ab, cd; s32 x, y; } M7;          // PA|PB<<16, PC|PD<<16, B
 static const char *const COMPASS[8] = {"EAST", "SOUTH EAST", "SOUTH", "SOUTH WEST", "WEST", "NORTH WEST", "NORTH", "NORTH EAST"};
 static u8 vang;                            // vang = facing, 0..255
 static u16 KK[160], KQ[160], blt[160];                // per scanline: ground distance (cells * 2048), K * 4/3, BLDALPHA fog
+static u16 chase_k[FY1-EYE_CHASE_START], chase_q[FY1-EYE_CHASE_START];
 static M7 m7t[2][161];                                // double-buffered HBlank DMA tables
 static void view_init(void) {
   u16 y; s32 k;
+  for (y = EYE_CHASE_START; y < FY1; y++) {
+    k = eye_ground_distance((u8)y, 1);
+    chase_k[y - EYE_CHASE_START] = (u16)k;
+    chase_q[y - EYE_CHASE_START] = (u16)(k * 4 / 3);
+  }
   // flat ground seen from 0.164 cells up with a 192 px focal length: distance D = 31.5 / (y + 0.5 - 64) cells; K = D * 2048
   for (y = 0; y < 160; y++) {
     KK[y] = KQ[y] = 0; blt[y] = 16;
@@ -1812,11 +1825,12 @@ static void view_init(void) {
 }
 // The ground as the Mode-7 hardware sees it. Screen pixel (x, y) shows the point P = cam + D*fwd + D*(u/192)*right, u = x + 0.5 - 120,
 // with D = K(y) cells ahead. In 8.8 texels (1 cell = 8 texels): PA,PC = K/192 * right, X0,Y0 = cam + K*fwd - 120 * (PA,PC).
-IWRAM static void m7_build(M7 *t, u8 ang, s16 fx, s16 fy) {
+IWRAM static void m7_project(M7 *t, u8 ang, s16 fx, s16 fy, u8 chase) {
   s32 cs = SINT[(ang + 64) & 255], sn = SINT[ang], bx = ((s32)fx - fox * 256) * 8, by = ((s32)fy - foy * 256) * 8, K, q, pa, pc;
   u8 y;
-  for (y = FY0; y < FY1; y++) {
-    K = KK[y]; q = KQ[y];
+  for (y = chase ? EYE_CHASE_START : FY0; y < FY1; y++) {
+    K = chase ? chase_k[y - EYE_CHASE_START] : KK[y];
+    q = chase ? chase_q[y - EYE_CHASE_START] : KQ[y];
     pa = (-q * sn) >> 16; pc = (q * cs) >> 16;
     t[y].ab = (u16)pa;                                // PB = 0
     t[y].cd = (u16)pc;                                // PD = 0
@@ -1824,6 +1838,7 @@ IWRAM static void m7_build(M7 *t, u8 ang, s16 fx, s16 fy) {
     t[y].y = by + ((K * sn) >> 8) - pc * 120 + (pc >> 1);
   }
 }
+static void m7_build(M7 *t, u8 ang, s16 fx, s16 fy) { m7_project(t, ang, fx, fy, 0); }
 // the VBlank interrupt re-arms the HBlank DMAs every frame, even when a frame of game work runs long (no torn frames)
 static const M7 *volatile eye_tab;
 IWRAM static void eye_irq(void) {
@@ -1856,19 +1871,18 @@ static void eye_arm(const M7 *t) {                    // call right after vsync(
   DMAR(2, 8) = 0; BGPAL[0] = skyg[0];
   DMAR(2, 0) = (u32)(skyg + 1); DMAR(2, 4) = 0x05000000u; DMAR(2, 8) = DMA_ON | DMA_HBL | DMA_REP | DMA_FIX | 1;
 }
-// floor: 8bpp 8x8 tiles 177..190 (free space after the decor tiles of charblock 2, before screenblock 22), colours 96..119.
-// 0-1 water, 2-4 sand, 5-8 grass (8 has flowers), 9-11 hill, 12-13 nest dirt (13 = the hole).
+// 15 baked 8bpp floor patterns, tiles 177..191. Screenblock 22
+// begins exactly at tile 192, so uploading the atlas cannot touch the map.
 #define FT8 177
+#define EYE_SHORE (FT8 + 14)
 #define EYE_FLOOR_MAP ((volatile u16 *)0x0600B000)
+typedef char eye_floor_stays_below_screenblock22[
+  ((FT8 * 64u + sizeof eye_baked_floor) == (0xB000u - 0x8000u)) ? 1 : -1];
 static void floor_tiles(void) {
   volatile u16 *d = (volatile u16 *)(TILE32 + 0x2000) + FT8 * 32;
-  u8 t, x, y;
-  for (t=0;t<14u;t++) for(y=0;y<8u;y++) for(x=0;x<8u;x+=2u) {
-    // Same 14 x 8x8 8bpp floor tiles, packed two indices per halfword.
-    // All scattering is generated once per ANT EYE entry, not every frame.
-    u16 lo=eye_floor_pixel(t,x,y),hi=eye_floor_pixel(t,(u8)(x+1u),y);
-    d[t*32u+y*4u+(x>>1)]=(u16)(lo|(hi<<8u));
-  }
+  u16 i;
+  for (i=0; i<sizeof eye_baked_floor / sizeof eye_baked_floor[0]; i++)
+    d[i] = eye_baked_floor[i];
 }
 static void floor_pal(void) {
   static const u16 FP[24] = {RGB(5,12,24), RGB(12,20,30), RGB(22,27,31),                                        // water
@@ -1886,6 +1900,9 @@ static u8 floor_cell(u8 wx, u8 wy) {
   // Only the queen's own cell is protected. Flooded apron cells must
   // show water instead of a dry dirt ring that the ant cannot walk on.
   if (near_nest(wx, wy) && (h || is_nest(wx, wy))) return (u8)(is_nest(wx, wy) ? FT8 + 13 : FT8 + 12);
+  if (!h && ((wx > 0 && hgt[wy][wx - 1]) || (wx + 1 < W && hgt[wy][wx + 1]) ||
+             (wy > 0 && hgt[wy - 1][wx]) || (wy + 1 < H && hgt[wy + 1][wx])))
+    return EYE_SHORE;
   return (u8)(h == 0 ? FT8 + (v & 1) : h == 1 ? FT8 + 2 + (v % 3) : h == 2 ? FT8 + 5 + (v % 3) + ((wx * 5 + wy * 3) % 11 == 0 ? 3 - (v % 3) : 0) : FT8 + 9 + (v % 3));
 }
 static void floor_map(volatile u16 *m) {              // 64x64 one-byte entries, read as halfwords
@@ -1895,15 +1912,51 @@ static void floor_map(volatile u16 *m) {              // 64x64 one-byte entries,
     m[y * 32 + x / 2] = (u16)(floor_cell(wx, wy) | ((u16)floor_cell((u8)(wx + 1), wy) << 8));
   }
 }
+// Patch a span without touching the unchanged byte beside it. A GBA
+// affine map is byte-indexed but VRAM only supports halfword writes.
+static void floor_patch_span(s16 y, s16 first, s16 last) {
+  s16 row = y - foy, lo = fox > 0 ? fox : 0, hi = fox + 63;
+  s16 x;
+  if (y < 0 || y >= H || row < 0 || row >= 64) return;
+  if (hi >= W) hi = W - 1;
+  if (first < lo) first = lo;
+  if (last > hi) last = hi;
+  for (x = first; x <= last;) {
+    u16 col = (u16)(x - fox), addr = (u16)(row * 32 + col / 2);
+    u16 old = EYE_FLOOR_MAP[addr], value = old;
+    do {
+      u16 shift = (u16)(((x - fox) & 1) * 8);
+      value = (u16)((value & ~(0xFFu << shift)) | ((u16)floor_cell((u8)x, (u8)y) << shift));
+      x++;
+    } while (x <= last && ((x - fox) & 1));
+    if (value != old) EYE_FLOOR_MAP[addr] = value;
+  }
+}
 static void floor_changed(u8 wx, u8 wy) {
-  s16 x = (s16)wx - fox, y = (s16)wy - foy; u16 offset, bits, shift;
-  // Cache coordinates are local presentation state: each linked camera
-  // patches its own visible cell without changing simulation or RNG.
-  if (!eye_tab || x < 0 || x >= 64 || y < 0 || y >= 64) return;
-  offset = (u16)(y * 32 + x / 2); shift = (u16)((x & 1) * 8);
-  bits = (u16)floor_cell(wx, wy) << shift;
-  // GBA VRAM requires a halfword store. Keep the neighboring cell's byte.
-  EYE_FLOOR_MAP[offset] = (u16)((EYE_FLOOR_MAP[offset] & (shift ? 0x00FF : 0xFF00)) | bits);
+  // Each camera caches a presentation-only page. An edited cell just
+  // outside the page can still change a visible neighbor's shoreline.
+  if (!eye_tab) return;
+  floor_patch_span(wy, (s16)wx - 1, (s16)wx + 1);
+  floor_patch_span((s16)wy - 1, wx, wx);
+  floor_patch_span((s16)wy + 1, wx, wx);
+}
+// Paint each dirty footprint once, against the final terrain. One zero
+// border on each side admits both the changed cell and its cardinal shore.
+static void floor_changed_batch(s16 left, s16 top, const u8 *changed, u8 side) {
+  u8 y;
+  if (!eye_tab) return;
+  for (y=0; y<side; y++) {
+    u8 m=changed[y], x=0;
+    m=(u8)(m | (m<<1) | (m>>1) | (y ? changed[y-1] : 0) |
+           (y+1 < side ? changed[y+1] : 0));
+    while (m) {
+      u8 first;
+      while (!(m&1u)) { m >>= 1; x++; }
+      first=x;
+      do { m >>= 1; x++; } while (m&1u);
+      floor_patch_span((s16)(top+y), (s16)(left+first), (s16)(left+x-1));
+    }
+  }
 }
 static void sky_init(void) {                           // DAY / SUNSET / NIGHT
   static const u8 TOP[3][3] = {{7, 13, 27}, {10, 6, 16}, {1, 1, 5}}, HOR[3][3] = {{23, 25, 31}, {31, 18, 10}, {5, 7, 14}};
@@ -2026,11 +2079,20 @@ static void espr(int cx, int cy, u16 tile, u8 pal, u8 sz, u8 m) {   // one affin
   oam[eslot * 4 + 2] = (u16)(tile | (1 << 10) | (pal << 12));
   eslot++;
 }
-static void eye_scene(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob) {
+static void eye_render(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob,
+                       u8 chase, s32 px, s32 py, u8 pilot_fa, u8 moving) {
   s32 cs = SINT[(fa + 64) & 255], sn = SINT[fa];
   u8 i, j, x0, y0, x1, y1, x, y;
-  u8 vx = (u8)(ux >> 8), vy = (u8)(uy >> 8);
+  u8 vx = (u8)(px >> 8), vy = (u8)(py >> 8);
   eon = 0; ehas_f = 0; ehas_e = 0;
+  if (chase && vi < MAXA && ant[vi].alive) {
+    const s32 hx = SINT[(pilot_fa + 64) & 255], hy = SINT[pilot_fa];
+    const s32 along = hx * cs + hy * sn, side = -hx * sn + hy * cs;
+    const s32 as = side < 0 ? -side : side;
+    const u8 view = along > 2 * as ? 1 : -along > 2 * as ? 2 : side < 0 ? 3 : 0;
+    eo_add(px, py, 0, 0, (u8)(view | (moving << 2) | (ant[vi].carry << 3) |
+           (((frc >> 3) & 1) << 4)), ux, uy, cs, sn);
+  }
   { u16 bd = 999, be = 999;
     for (i = 0; i < MAXA; i++) if (ant[i].alive && i != vi) {
       Ant *a = &ant[i]; s32 rx = (s32)a->ox * 256 + ((s32)a->x - a->ox) * 32 * a->age + 128, ry = (s32)a->oy * 256 + ((s32)a->y - a->oy) * 32 * a->age + 128;
@@ -2048,8 +2110,8 @@ static void eye_scene(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob) {
       eo_add((s32)nestx[i] * 256 + 128, (s32)nesty[i] * 256 + 200, 3, i, 0, ux, uy, cs, sn);
       if (qhp[i]) eo_add((s32)nestx[i] * 256 + 128, (s32)nesty[i] * 256 + 60, 2, i, 0, ux, uy, cs, sn);
     }
-    x0 = (u8)((ux >> 8) > 10 ? (ux >> 8) - 10 : 0); y0 = (u8)((uy >> 8) > 10 ? (uy >> 8) - 10 : 0);
-    x1 = (u8)((ux >> 8) + 10 < W ? (ux >> 8) + 10 : W - 1); y1 = (u8)((uy >> 8) + 10 < H ? (uy >> 8) + 10 : H - 1);
+    x0 = vx > 10 ? vx - 10 : 0; y0 = vy > 10 ? vy - 10 : 0;
+    x1 = (u8)(vx + 10 < W ? vx + 10 : W - 1); y1 = (u8)(vy + 10 < H ? vy + 10 : H - 1);
     // Prioritize *playable* landmarks. With the fixed 80-object pool, early decorations
     // previously crowded out later food pickups. Collect all visible food first.
     for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) {
@@ -2091,13 +2153,13 @@ static void eye_scene(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob) {
   }
   // first-person overlay on top: the two jaws (and the food they hold)
   eslot = 0;
-  { int open = 30 - jaw * 4;
+  if (!chase) { int open = 30 - jaw * 4;
     oam[0] = (u16)((96 + bob) & 0xFF); oam[1] = (u16)(((88 - open) & 0x1FF) | (2 << 14)); oam[2] = (u16)((EY2T + 120) | (0 << 10)); 
     oam[4] = (u16)((96 + bob) & 0xFF); oam[5] = (u16)(((120 + open) & 0x1FF) | 0x1000 | (2 << 14)); oam[6] = (u16)((EY2T + 120) | (0 << 10));
     if (vi < MAXA && ant[vi].alive && ant[vi].carry) { oam[8] = (u16)((86 + bob) & 0xFF); oam[9] = (u16)((104 & 0x1FF) | (2 << 14)); oam[10] = (u16)((BIGT + 48) | (6 << 12)); }
     eslot = 3; }
   for (j = 0; j < eon && eslot < 128u; j++) {
-    EObj *o = &eo[eord[j]]; s32 d = o->d, sc = 251658 / d, xx = 120 + 192 * (s32)o->sd / d, yg = 64 + 8064 / d; u8 m; u16 tile; u8 pal = 6;
+    EObj *o = &eo[eord[j]]; s32 d = o->d, sc = 251658 / d, xx = 120 + 192 * (s32)o->sd / d, yg = eye_ground_screen_y(d, chase); u8 m; u16 tile; u8 pal = 6;
     if (yg > 127) yg = 127;
     switch (o->kind) {
     case 0: {
@@ -2135,6 +2197,21 @@ static void eye_scene(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob) {
     case 7: m = scb_of(sc * 2); espr(xx, yg - (8 * SCB[m] >> 8) - (30 - o->b) / 2, o->a, 3, 0, m); break;
     }
   }
+}
+static void eye_scene(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob) {
+  eye_render(fa, ux, uy, vi, jaw, bob, 0, ux, uy, fa, 0);
+}
+static void eye_solo_render(M7 *table, u8 fa, s32 px, s32 py, u8 vi,
+                            u8 jaw, u8 bob, u8 moving, u8 chase, u8 orbit, s32 jolt) {
+  if (!chase) {
+    m7_build(table, fa, (s16)(px + jolt), (s16)py);
+    eye_scene(fa, px + jolt, py, vi, jaw, bob);
+    return;
+  }
+  u8 ca = (u8)(fa + orbit);
+  EyePosition pos = eye_camera_position(px, py, SINT[(ca + 64) & 255], SINT[ca], 1);
+  m7_project(table, ca, (s16)(pos.x + jolt), (s16)pos.y, 1);
+  eye_render(ca, pos.x + jolt, pos.y, vi, jaw, bob, 1, px, py, fa, moving);
 }
 // ---- moving: the controlled ant has a small collision radius, rather than being a point camera ----
 // Check all four feet against the SAME traversability rules used by the 2D ants.
@@ -2237,6 +2314,7 @@ static void eye_panel(u8 vi, u8 php, u8 scent, s32 px, s32 py, u8 fa) {
 static void eye(void) {                              // play as one of your ants (the world goes on around you)
   u8 i, vi = MAXA, best = 255, d, cur = 0, jaw = 0, bite_cd = 0, hurt = 0, php = 3, bob = 0, scent = 0, dead = 0, prevcell = 0;
   s32 px, py; u16 a16, k, p, prev, sky = BGPAL[0], pic[16]; s16 tv = 0; u8 fa;
+  EyeOrbit orbit = {0,0}; u8 chase = O(O_EYEVIEW) == 0;
   tev |= 16; ach_get(7);
   for (i = 0; i < 16; i++) pic[i] = BGPAL[112 + i];
   for (i = 0; i < MAXA; i++) if (vok(i)) { d = (u8)(dist(ant[i].x, cx) + dist(ant[i].y, cy)); if (d < best) { best = d; vi = i; } }
@@ -2252,8 +2330,8 @@ static void eye(void) {                              // play as one of your ants
   floor_map((volatile u16 *)0x0600B000);
   m7_sky(m7t[0]); m7_sky(m7t[1]);
   fa = (u8)(a16 >> 8);
-  m7_build(m7t[0], fa, (s16)px, (s16)py);
-  eye_scene(fa, px, py, vi, 0, 0); eye_compass(fa, (u8)(px >> 8), (u8)(py >> 8), (u8)(vi < MAXA && ant[vi].carry)); emsgt = 0;
+  eye_solo_render(m7t[0], fa, px, py, vi, 0, 0, 0, chase, 0, 0);
+  eye_compass(fa, (u8)(px >> 8), (u8)(py >> 8), (u8)(vi < MAXA && ant[vi].carry)); emsgt = 0;
   esay(vi < MAXA ? "FIND FOOD % - RETURN HOME $" : "NO WORKERS LEFT: JUST LOOK", 2); eye_panel(vi, php, 0, px, py, fa);
   while (joy()) vsync();
   vsync(); eye_arm(m7t[0]); oam_flush(); eye_tab = m7t[0]; eye_irq_on(1);
@@ -2266,7 +2344,11 @@ static void eye(void) {                              // play as one of your ants
     s32 mvx = 0, mvy = 0; s32 cs, sn; u8 cxv, cyv, moving = 0;
     vsync();
     oam_flush();
-    if (!(frc & 3)) { eye_compass(fa, (u8)(px >> 8), (u8)(py >> 8), (u8)(vi < MAXA && ant[vi].carry)); eye_panel(vi, php, scent, px, py, fa); }   // text while the screen is not drawn
+    if (!(frc & 3)) {
+      eye_compass((u8)(fa + orbit.offset), (u8)(px >> 8), (u8)(py >> 8), (u8)(vi < MAXA && ant[vi].carry));
+      eye_panel(vi, php, scent, px, py, fa);
+      if (chase && !dead && vi < MAXA) ps(1, 18, "D PAD WALK/TURN  \6+LR ORBIT", 10);
+    }   // text while the screen is not drawn
     frc++;
     BGPAL[97] = ant_water_shimmer(frc, 2); BGPAL[98] = ant_water_shimmer(frc, 3);   // water ripples
     k = joy(); p = k & ~prev; prev = k;
@@ -2280,7 +2362,11 @@ static void eye(void) {                              // play as one of your ants
     if (p & J_START) break;
     if (dead && !--dead) break;
     if (over) break;
-    if ((p & J_SEL) && !dead) {                        // switch to the next ant
+    u8 camera_input = eye_orbit_input(&orbit, chase, (k & J_SEL) != 0, (p & J_SEL) != 0,
+                                      (k & J_LEFT) != 0, (k & J_RIGHT) != 0,
+                                      (k & (J_UP | J_DOWN | J_LEFT | J_RIGHT | J_L | J_R)) != 0);
+    if (camera_input == EYE_ORBIT_CAMERA) { k = 0; p = 0; }
+    if (camera_input == EYE_ORBIT_SWITCH && !dead) {   // tap Select to switch the worker
       i = 0; do { vi = (vi == MAXA) ? 0 : vi + 1; } while (!vok(vi) && ++i <= MAXA);
       if (vi < MAXA) { px = (s32)ant[vi].x * 256 + 128; py = (s32)ant[vi].y * 256 + 128; eye_ctl = vi; php = 3; } else { eye_ctl = 255; px = (s32)nestx[0] * 256 + 128; py = (s32)nesty[0] * 256 + 128; }
       sfx_food(); esay("ANOTHER ANT", 2);
@@ -2356,10 +2442,10 @@ static void eye(void) {                              // play as one of your ants
       fox = (s16)(px >> 8) - 32; foy = (s16)(py >> 8) - 32; floor_map((volatile u16 *)0x0600B000);
     }
     cur = eye_tab == m7t[0] ? 1 : 0;
-    { s32 sx = px, sy = py; if (hurt > 30) { sx += (frc & 2) ? 24 : -24; }   // a jolt when you get bitten
-      m7_build(m7t[cur], fa, (s16)sx, (s16)sy); eye_tab = m7t[cur];
-      eye_scene(fa, sx, sy, vi, jaw > 3 ? (u8)(7 - jaw) : jaw, bob); }
-    BG0HOFS = (u16)(fa * 5 + (fa >> 2));
+    eye_solo_render(m7t[cur], fa, px, py, vi, jaw > 3 ? (u8)(7 - jaw) : jaw, bob,
+                    moving, chase, orbit.offset, hurt > 30 ? ((frc & 2) ? 24 : -24) : 0);
+    eye_tab = m7t[cur];
+    { u8 ca = (u8)(fa + orbit.offset); BG0HOFS = (u16)(ca * 5 + (ca >> 2)); }
   }
   eye_irq_on(0); vsync();
   DMAR(0, 8) = 0; DMAR(1, 8) = 0; DMAR(2, 8) = 0;
@@ -2916,7 +3002,7 @@ static void opt_val(u8 i, char *b) {                // the text of option i's cu
   while (*v && *v != '|' && n < 9) b[n++] = *v++;
   b[n] = 0;
 }
-static const char *opt_group(u8 i) { return i <= O_TIME ? "GAME RULES" : i <= O_ALERTS ? "CONTROLS" : i <= O_ANTCOL ? "LOOK" : i <= O_SFX ? "SOUND" : i <= O_SKY ? "ANT EYE" : i == O_FACTS ? "LOADING" : "EL PRESIDANTE"; }
+static const char *opt_group(u8 i) { return i == O_EYEVIEW ? "ANT EYE" : i <= O_TIME ? "GAME RULES" : i <= O_ALERTS ? "CONTROLS" : i <= O_ANTCOL ? "LOOK" : i <= O_SFX ? "SOUND" : i <= O_SKY ? "ANT EYE" : i == O_FACTS ? "LOADING" : "EL PRESIDANTE"; }
 static void opts_apply(void) {                      // colours, sound and rules follow the options right away
 
   static const u16 ANTC[8][4] = {{RGB(1,1,2), RGB(6,6,8), RGB(16,16,19), RGB(14,15,22)},
@@ -2933,6 +3019,7 @@ static void opts_apply(void) {                      // colours, sound and rules 
   if (O(O_MUSIC) != nomus) { nomus = O(O_MUSIC); if (nomus) { music_stop(); tmu = 0; } }
   set_rules();
 }
+#define EYE_SRAM 9342  /* Separate two-byte signature + complemented camera value; old options stay byte-for-byte. */
 #define OXO 9310                                    // SRAM: the 2nd options block ('E' 'O', values, checksum at +30)
 static void opts_save(void) {
   u8 i, sum = 0, s2 = 0;
@@ -2940,15 +3027,20 @@ static void opts_save(void) {
   for (i = 0; i < O_FACTS; i++) { SRAM[26 + i] = opt[i]; sum = (u8)(sum + opt[i] + i); }
   SRAM[60] = sum;
   SRAM[OXO] = 'E'; SRAM[OXO + 1] = 'O';
-  for (i = O_FACTS; i < NOPT; i++) { SRAM[OXO + 2 + i - O_FACTS] = opt[i]; s2 = (u8)(s2 + opt[i] + i); }
+  for (i = O_FACTS; i < O_EYEVIEW; i++) { SRAM[OXO + 2 + i - O_FACTS] = opt[i]; s2 = (u8)(s2 + opt[i] + i); }
   SRAM[OXO + 30] = s2;
+  SRAM[EYE_SRAM] = 'V'; SRAM[EYE_SRAM+1] = 'W';
+  SRAM[EYE_SRAM+2] = opt[O_EYEVIEW]; SRAM[EYE_SRAM+3] = (u8)(255 - opt[O_EYEVIEW]);
 }
 static void opts_load(void) {
   u8 i, sum = 0, ok = SRAM[24] == 'O' && SRAM[25] == 'P', s2 = 0, ok2 = SRAM[OXO] == 'E' && SRAM[OXO + 1] == 'O';
   for (i = 0; i < O_FACTS; i++) { opt[i] = SRAM[26 + i]; sum = (u8)(sum + opt[i] + i); if (opt[i] >= opt_n(i)) ok = 0; }
   if (!ok || sum != SRAM[60]) for (i = 0; i < O_FACTS; i++) opt[i] = OPTS[i].def;
-  for (i = O_FACTS; i < NOPT; i++) { opt[i] = SRAM[OXO + 2 + i - O_FACTS]; s2 = (u8)(s2 + opt[i] + i); if (opt[i] >= opt_n(i)) ok2 = 0; }
-  if (!ok2 || s2 != SRAM[OXO + 30]) for (i = O_FACTS; i < NOPT; i++) opt[i] = OPTS[i].def;
+  for (i = O_FACTS; i < O_EYEVIEW; i++) { opt[i] = SRAM[OXO + 2 + i - O_FACTS]; s2 = (u8)(s2 + opt[i] + i); if (opt[i] >= opt_n(i)) ok2 = 0; }
+  if (!ok2 || s2 != SRAM[OXO + 30]) for (i = O_FACTS; i < O_EYEVIEW; i++) opt[i] = OPTS[i].def;
+  i = SRAM[EYE_SRAM+2];
+  opt[O_EYEVIEW] = (SRAM[EYE_SRAM] == 'V' && SRAM[EYE_SRAM+1] == 'W' &&
+                     i < 2 && SRAM[EYE_SRAM+3] == 255-i) ? i : 0;
   for (i = 0; i < NOPT; i++) if (opt_locked(i, opt[i])) opt[i] = OPTS[i].def;
 }
 static void opt_draw(u8 sel, u8 top) {

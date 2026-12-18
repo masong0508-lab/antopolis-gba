@@ -1,0 +1,104 @@
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "eye_floor_detail.h"
+#include "eye_floor_baked.h"
+typedef uint8_t u8;
+typedef uint16_t u16;
+typedef int16_t s16;
+#define MAP_SIDE 64
+static u8 W = 96, H = 96, hgt[96][96], nestx[2], nesty[2];
+static u8 dist(u8 a, u8 b) { return a > b ? a - b : b - a; }
+static s16 fox, foy;
+static int eye_tab = 1;
+static u16 shadow[MAP_SIDE * MAP_SIDE / 2], complete[MAP_SIDE * MAP_SIDE / 2];
+#define EYE_FLOOR_MAP shadow
+static unsigned edits, probes, changed_words, floor_calls;
+/* ACTUAL CONSTANTS */
+/* ACTUAL NEST */
+/* ACTUAL FLOOR */
+static uint32_t seed = 0x9246acde;
+static u8 random_byte(void) { seed = seed * 1664525u + 1013904223u; return (u8)(seed >> 24); }
+#define CHECK(cond) do { if (!(cond)) { fprintf(stderr,"FAIL %d: %s\n",__LINE__,#cond); exit(1); } } while(0)
+static u8 tile(u8 x, u8 y) {
+  unsigned i = (unsigned)(y - foy) * 64 + (unsigned)(x - fox);
+  return (u8)(shadow[i / 2] >> ((i & 1u) * 8u));
+}
+static void reset_cache(s16 x, s16 y) {
+  fox = x; foy = y;
+  floor_map(shadow);
+}
+static void edit(u8 x, u8 y, u8 height) {
+  if (hgt[y][x] == height) return;
+  u16 before[2048]; memcpy(before, shadow, sizeof before);
+  unsigned start = floor_calls;
+  hgt[y][x] = height; ++edits;
+  floor_changed(x,y);
+  unsigned p = floor_calls-start;
+  CHECK(p <= 5);
+  probes += p;
+  for (unsigned i=0; i<2048; ++i) changed_words += before[i] != shadow[i];
+  floor_map(complete);
+  CHECK(memcmp(shadow, complete, sizeof shadow) == 0);
+}
+static void edit_batch(s16 left, s16 top, const u8 *changed, u8 side, int dense) {
+  for (u8 y=1; y+1<side; ++y) for (u8 x=1; x+1<side; ++x) {
+    s16 px=left+x, py=top+y;
+    if ((changed[y] & (1u<<x)) && px>=0 && px<W && py>=0 && py<H)
+      hgt[py][px]=(hgt[py][px]+1)&3;
+  }
+  unsigned start=floor_calls;
+  floor_changed_batch(left,top,changed,side);
+  unsigned count=floor_calls-start;
+  CHECK(count<=(unsigned)side*side-4u);
+  if (dense) { CHECK(count==45); CHECK(count<125); }
+  floor_map(complete);
+  CHECK(memcmp(shadow,complete,sizeof shadow)==0);
+}
+int main(void) {
+  CHECK(sizeof eye_baked_floor == 15 * 64);
+  CHECK(FT8 + sizeof eye_baked_floor / 64 == 192);
+  for (unsigned t=0;t<14;t++) for (unsigned y=0;y<8;y++) for (unsigned x=0;x<8;x++) {
+    u16 word = eye_baked_floor[t*32 + y*4 + x/2];
+    CHECK((u8)(word >> ((x & 1u)*8)) == eye_floor_pixel((u8)t,(u8)x,(u8)y));
+  }
+  nestx[0]=nesty[0]=10; nestx[1]=nesty[1]=82;
+  reset_cache(0,0);
+  CHECK(tile(11,10) < FT8+2);
+  edit(12,10,1); CHECK(tile(11,10) == FT8+14);
+  edit(12,10,0); CHECK(tile(11,10) < FT8+2);
+  CHECK(tile(10,10) == FT8+13);
+  edit(63,5,1); CHECK(tile(63,5) >= FT8+2 && tile(63,5) <= FT8+4);
+  edit(64,2,2); CHECK(tile(63,2) == FT8+14);
+  edit(64,2,0); CHECK(tile(63,2) < FT8+2);
+  for (unsigned f=0; f<6; ++f) {
+    W=(f&1u)?96:32; H=(f&2u)?96:32;
+    nestx[0]=1; nesty[0]=2; nestx[1]=W-2; nesty[1]=H-2;
+    for (unsigned y=0;y<H;++y) for (unsigned x=0;x<W;++x) hgt[y][x]=random_byte()&3;
+    reset_cache((f&1u)?16:-30,(f&2u)?20:-25);
+    for (unsigned v=0;v<2000;++v) {
+      u8 x=random_byte()%W, y=random_byte()%H, height=random_byte()&3;
+      edit(x,y,height);
+    }
+  }
+  W=H=96; reset_cache(0,0);
+  const u8 dense[] = {0,62,62,62,62,62,0};
+  const u8 sparse[] = {0,4,16,32,2,8,0};
+  edit_batch(10,10,dense,7,1);
+  edit_batch(61,60,sparse,7,0);
+  edit_batch(-3,-3,sparse,7,0);
+  eye_tab=0; unsigned start=floor_calls;
+  floor_changed_batch(10,10,dense,7);
+  CHECK(floor_calls==start);  /* camera not using the old page */
+  hgt[15][15]^=1;
+  hgt[15][16]^=1;
+  nestx[0]=nesty[0]=15;
+  reset_cache(0,0); eye_tab=1; /* re-entry rebuilds from live terrain */
+  CHECK(tile(15,15)==FT8+13);
+  floor_map(complete);
+  CHECK(memcmp(shadow,complete,sizeof shadow)==0);
+  puts("Dense flood: 45 unique tile evaluations rather than 125 per-cell probes; clipped, sparse and re-entry cache checks pass.");
+  printf("Native production floor test: 896/896 baked bytes exact; %u effective edits match full packed rebuild, %u local tile evaluations, %u net changed halfwords.\n", edits,probes,changed_words);
+  return 0;
+}

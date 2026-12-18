@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Exercise solo chase/orbit and return a berry using the real GBA cartridge."""
+import argparse
+from collections import deque
+import math
+import pathlib
+import struct
+from linked_smoke import A, SELECT, START, LEFT, RIGHT, UP
+from test_editor_roundtrip import EditorEmulator
+from test_eye_terrain import Symbols, ReadOnlyState, options_fixture, pilots
+
+def run(rom, elf, core, out):
+    e = EditorEmulator(rom, core, out)
+    r = ReadOnlyState(e, Symbols(elf, rom))
+    raw = rom.read_bytes()
+    sin_at = r.symbols.items["SINT"][0] - 0x08000000
+    sint = struct.unpack_from("<256h",raw,sin_at)
+    def snap():
+        s = r.capture()[0]
+        w = r.world(s)
+        assert w["eye_tab"] and w["display_mode"] == 1 and pilots(w)[0], "solo eye is not running"
+        return s, w, pilots(w)[0]
+    q95 = (516096 // (2*95-83))*4//3
+    angles = {(((-q95*sint[a])>>16)&65535,((q95*sint[(a+64)&255])>>16)&65535):a
+              for a in range(256)}
+    def angle(s,w):
+        ab,cd,_,_=row(s,w,95)
+        return angles[ab&65535,cd&65535]
+    def row(s,w,y):
+        return struct.unpack("<4i",r.memory(s,w["eye_tab"]+16*y,16))
+    def position(s,w):
+        a = angle(s,w)
+        cs,sn = sint[(a+64)&255],sint[a]
+        k = 516096 // (2*95-83)
+        q = k*4//3
+        pa,pc=(-q*sn)>>16,(q*cs)>>16
+        _,_,x,y = row(s,w,95)
+        return ((x-((k*cs)>>8)+pa*120-(pa>>1))//8 + w["fox"]*256 + int(cs*5/2),
+                (y-((k*sn)>>8)+pc*120-(pc>>1))//8 + w["foy"]*256 + int(sn*5/2))
+    def key(k, count):
+        e.keys=[set(k),set()]
+        e.tick(count)
+    def drive(target):
+        for _ in range(124):
+            s,w,p=snap()
+            x,y=position(s,w)
+            tx,ty = ((v*256+128) for v in target)
+            dx,dy=tx-x,ty-y
+            if abs(dx)<27 and abs(dy)<27:
+                return
+            wanted=round(math.atan2(dy,dx)*128/math.pi)&255
+            diff=(wanted-angle(s,w)+128)%256-128
+            if abs(diff)>8:
+                key({RIGHT if diff>0 else LEFT},min(10,max(1,abs(diff)//5)))
+            else:
+                key({UP},min(7,max(1,(max(abs(dx),abs(dy))-12)//20)))
+        raise AssertionError(("steering timeout",target,snap()[2],position(*snap()[:2])))
+    def path(s,w,p,home=False):
+        start=(p["x"],p["y"])
+        nx,ny=w["nestx"][0],w["nesty"][0]
+        q=deque([start]); visited={start:None}; target=None
+        food=r.array(s,"food")
+        while q:
+            x,y=q.popleft()
+            if ((max(abs(x-nx),abs(y-ny))<=1) if home else bool(food[y*128+x]) and max(abs(x-nx),abs(y-ny))>=3):
+                target=(x,y); break
+            for dx,dy in ((1,0),(-1,0),(0,1),(0,-1)):
+                a,b=x+dx,y+dy
+                if (a,b) in visited or not(0<a<w["mw"]-1 and 0<b<w["mh"]-1): continue
+                if not w["hgt"][b*128+a] or abs(w["hgt"][b*128+a]-w["hgt"][y*128+x])>1: continue
+                visited[a,b]=(x,y);q.append((a,b))
+        assert target is not None, "No reachable food/home for test seed"
+        result=[]
+        while target!=start:
+            result.append(target);target=visited[target]
+        return result[::-1]
+    try:
+        e.tick(1);options_fixture(e)
+        # Restore legacy options on port 2; set only the new independent camera preference there.
+        import ctypes
+        ptr,_=e.memory(1)
+        ctypes.memmove(ptr+9342,b"VW\x01\xfe",4)
+        e.tick(850)
+        e.press(A,released=180); e.press(A,released=1500)
+        e.press(A,released=100); e.press(A,released=100)
+        e.press(SELECT,START,released=100)
+        s,w,p=snap()
+        original=r.capture()[1]; old=r.world(original)
+        assert row(s,w,58) != (0,0,0,0) and row(s,w,58) != row(original,old,58)
+        assert row(original,old,58)==row(original,old,40), "original view ground horizon changed"
+        e.snapshot("01_chase_vs_original")
+        h=angle(s,w); before=row(s,w,95)
+        key({SELECT,RIGHT,UP},24);e.snapshot("02_orbit")
+        s,w,rot=snap()
+        assert angle(s,w)!=h and (rot["slot"],rot["x"],rot["y"])==(p["slot"],p["x"],p["y"]), "orbit unexpectedly steered the pilot"
+        assert before != row(s,w,95), "orbit did not rotate the camera"
+        key(set(),8); s,w,p2=snap()
+        assert p2["slot"]==p["slot"], "orbit release was interpreted as a worker swap"
+        key({SELECT},4);key(set(),4)
+        assert snap()[2]["slot"]!=p["slot"], "plain Select no longer cycles workers"
+        print("mGBA: chase rendering, original camera, orbit without movement, and Select tap PASS",flush=True)
+        s,w,p=snap()
+        deliveries=r.value(s,"e_del")
+        for cell in path(s,w,p):
+            drive(cell)
+            s,w,p=snap()
+            if r.array(s,"ant")[p["slot"]*10+4]:
+                break
+        assert r.array(s,"ant")[p["slot"]*10+4], "Never picked up a berry"
+        e.snapshot("03_berry_in_jaws")
+        for cell in path(s,w,p,home=True):
+            drive(cell)
+            s,w,p=snap()
+            if r.value(s,"e_del") != deliveries:
+                break
+        assert r.value(s,"e_del")==deliveries+1,"Return to the nest did not deliver"
+        e.snapshot("04_berry_delivered")
+        print("mGBA: pilot picked up a berry and delivered it to the nest PASS",flush=True)
+    finally:
+        e.lib.retro_unload_game();e.lib.retro_deinit()
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    for key in ("rom","elf","core","out"):
+        p.add_argument(key,type=pathlib.Path)
+    a=p.parse_args()
+    run(a.rom.resolve(),a.elf.resolve(),a.core.resolve(),a.out.resolve())

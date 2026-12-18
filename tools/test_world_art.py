@@ -121,14 +121,14 @@ print("GBA nest rendering PASS: 9 unchanged-size mound tiles, opening, grass and
 # DUAL VIEW clients. Palette-only changes must remain presentation-local.
 assert '#include "ambient_water.h"' in world
 assert '#include "world_variation.h"' in world
-assert '#include "eye_floor_detail.h"' in world
+assert '#include "eye_floor_baked.h"' in world
 assert world.count("ant_water_shimmer(frc, 0)") == 2
 assert world.count("ant_water_shimmer(frc, 1)") == 2
 assert world.count("ant_water_shimmer(frc, 2)") == 1
 assert world.count("ant_water_shimmer(frc, 3)") == 1
 assert "world_interior_flip(h, (u8)c, x, y)" in world
-assert "eye_floor_pixel(t,x,y)" in world
-assert "eye_floor_pixel(t,(u8)(x+1u),y)" in world
+assert "d[i] = eye_baked_floor[i];" in world
+assert "eye_floor_pixel(" not in world
 linked = Path("src/chase.c").read_text()
 assert "if (is_eye) {" in linked
 for palette, phase in ((97, 2), (98, 3)):

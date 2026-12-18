@@ -19,6 +19,30 @@ change. Native regressions compare old and new graph tiles across
 392 histories, all 9,216 food-grid dimensions and every primary
 sprite budget. Full ROM and emulator checks required.
 
+## ANT EYE chase camera (GBA solo)
+
+Select+Start enters ANT EYE with a raised camera behind the pilot. Hold
+Select and press Left/Right on the D-pad to orbit without steering.
+Walking or turning normally recenters the camera; tap Select to switch
+workers. Options → ANT EYE VIEW → ORIGINAL restores the first-person
+view. The overhead map, linked cameras and link packet format are unchanged.
+The GBC port does not use this GBA renderer.
+
+## Baked ANT EYE floor materials with live terrain (GBA)
+The shared solo and linked camera now puts a compact reusable 8×8 palette-index
+tile atlas in VRAM instead of calculating the patterns on entry. Fourteen
+patterns preserve their exact original bytes; the final available slot adds
+shore ripples only to real water beside land. Terrain and camera positions are
+not baked. Raising/lowering, quake, and flood update the changed tile and its
+four cardinal neighbors. An edit just outside one player's camera cache can
+update its visible neighbor without touching or synchronizing the other
+player's presentation cache. A camera recenter still rebuilds its whole page.
+
+`make check-eye-floor-bake` verifies the offline generator and
+`python3 tools/test_eye_baked_floor.py` isolates the actual cartridge cache
+functions against a fresh rebuild after every effective terrain change.
+No new palette banks, per-frame terrain atlas regeneration or save changes.
+
 ## Front and rear ANT EYE walking animations (GBA)
 
 Ants approaching or leaving the first-person camera now alternate a

@@ -254,6 +254,12 @@ def floor_mismatches(world):
             apron = any(abs(x - nx) <= 1 and abs(y - ny) <= 1
                         for nx, ny in zip(world["nestx"], world["nesty"]))
             expected = {190} if nest else {189} if apron and h else families[h]
+            if not h and not nest:
+                shore = any(0 <= x + dx < world["mw"] and 0 <= y + dy < world["mh"] and
+                            world["hgt"][(y + dy) * 128 + x + dx]
+                            for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)))
+                if shore:
+                    expected = {191}
             actual = world["floor"][fy * 64 + fx]
             if actual not in expected:
                 failures.append({"x": x, "y": y, "height": h, "cached_tile": actual,
