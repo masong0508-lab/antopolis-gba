@@ -97,6 +97,13 @@ def run(rom, elf, core, out):
         key(set(),8); s,w,p2=snap()
         assert p2["slot"]==p["slot"], "orbit release was interpreted as a worker swap"
         key({SELECT},4);key(set(),4)
+        # Select cycles living workers and then the queen's view (no pilot).
+        # When the pilot was the last worker, step on past the queen.
+        for _ in range(3):
+            w=r.world(r.capture()[0])
+            if pilots(w)[0] is not None: break
+            assert w["eye_tab"] and w["display_mode"]==1, "solo eye is not running"
+            key({SELECT},4);key(set(),4)
         assert snap()[2]["slot"]!=p["slot"], "plain Select no longer cycles workers"
         print("mGBA: chase rendering, original camera, orbit without movement, and Select tap PASS",flush=True)
         s,w,p=snap()
