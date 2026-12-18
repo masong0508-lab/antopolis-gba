@@ -26,8 +26,13 @@ Revision: the commit that adds this file, on top of f425990.
   the clang ROM. The start seed comes from the title's scanline timing,
   so it differs by compiler build; the previous clang ROM got a flood
   in its first schedule. CI (gcc) is the reference.
-- `linked_smoke` chase and `test_eye_orbit_rom` fail on clang ROMs at
-  both the old baseline and this tree; CI with gcc is the reference.
+- `linked_smoke` chase fails on clang ROMs at both the old baseline and
+  this tree; CI with gcc is the reference. `test_eye_orbit_rom` failed on
+  the old clang ROM and now passes locally, since ANT EYE keeps up.
+- CI first failed `test_eye_orbit_rom`: a Select tap from the last worker
+  correctly moves to the queen's view, which the test did not expect.
+  The test now steps past the queen. CI run 50384559281 (d6facf1) passed
+  every job; the gcc ROM leaves 5452 bytes of IWRAM below the stack.
 
 ## Measurements (emulator only)
 
