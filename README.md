@@ -1,3 +1,48 @@
+## Map Maker toolbox and ANT EYE distance haze (GBA, December 2026)
+
+**Map Maker** (title screen: SELECT) gets a bigger toolbox:
+
+- **New tools:** RAISE and LOWER change the land one step (once per
+  press of A, so holding A never stacks a cell into a cliff).
+- **FILL brush:** SELECT now steps through brush 1, 3, 5, 7 and FILL.
+  FILL paints the whole connected patch of the same ground at once.
+- **UNDO / REDO:** hold SELECT and press L to undo, R to redo. The menu
+  has UNDO / REDO too. Up to 40 steps are kept (whole-map snapshots in
+  one 9.6 KB pool, so at least two steps even on noisy 96x96 maps).
+  Paint strokes, nest moves, fills, size changes, CLEAR and NEW LAND
+  can all be undone. A press of A that changes nothing saves no step.
+- **MIRROR painting:** OFF, LEFT RIGHT, TOP BOTTOM, 4 WAY or SPIN (a half
+  turn). White boxes show where the copy lands. Moving one nest moves
+  the other nest to the mirror spot, for fair two-player style maps.
+- **NEW LAND:** builds a fresh map at the current size: MEADOW, RIVER,
+  LAKES, CANYON (the game's own builders), plus editor-only ISLANDS,
+  HIGHLANDS and SWAMP, or SURPRISE. With MIRROR on, the new land is
+  mirrored too. A nest-to-nest path is always cut.
+- **WHOLE MAP** jumps to any spot on large maps; **HELP** lists every
+  button on one page.
+
+The save format is unchanged (MY MAP still stores one letter per cell),
+the first six menu items and the first five tools keep their places,
+and the editor emulator tests still drive the same buttons.
+
+**ANT EYE haze:** ants, queens, nests, berries, plants and shadows now
+fade toward the horizon colour with distance, matching the floor fog:
+a light step from 7 cells and a stronger one from 11. The hazed colours
+are built for DAY, SUNSET and NIGHT whenever the sky is built, in OBJ
+palette banks that nothing else uses. Your jaws and effects are not
+hazed, and PARTY ANTS keep their rainbow. Drawing only; no simulation,
+save or link change.
+
+Ideas borrowed (not code) from Benj Edwards' BX3D NES engine: distance
+shading. Its other idea, hiding sprites behind hills, was left out on
+purpose: ANT EYE's floor is flat Mode 7, so a hidden ant would look
+like a bug, not a hill.
+
+Native tests: `tools/test_map_maker.c` (tools, nest safety, mirror
+points for all 81 sizes, fill regions, snapshot codec, 200-step random
+undo/redo against a model, noisy 96x96), `tools/test_map_maker_wiring.py`
+and `tools/test_eye_haze.py`. Hardware FPS was not measured.
+
 ## Large rendering and city optimization pass (GBA)
 
 First-person rendering reserves hardware sprite capacity for every
@@ -675,9 +720,11 @@ scent) and a prominent food-delivery objective and round timer.
 
 ## In-game map editor
 - On the title screen tap SELECT. The editor opens with the map you picked (or a fresh grass map for MY MAP).
-- D-pad moves, A paints (hold A and move to paint lines), L / R change the tool (water, sand, grass, hill, berries, your nest, red nest),
-  SELECT changes the brush (1, 3, 5), B picks the tool from the square under the cursor, START opens the editor menu.
-- Editor menu: keep editing, save and play, save and quit, width / height (32 to 96), clear to grass, quit without saving.
+- D-pad moves, A paints (hold A and move to paint lines), L / R change the tool (water, sand, grass, hill, berries, raise, lower,
+  your nest, red nest), tap SELECT to change the brush (1, 3, 5, 7, FILL), hold SELECT + L to undo and SELECT + R to redo,
+  B picks the tool from the square under the cursor, START opens the editor menu.
+- Editor menu: keep editing, save and play, save and quit, width / height (32 to 96), clear to grass, undo / redo,
+  mirror painting, new land (8 kinds), whole map, help, quit without saving.
   It also shows the berry count and whether ants can walk from nest to nest.
 - The map is saved on the cartridge (battery save) and shows up as MY MAP on the title screen.
 

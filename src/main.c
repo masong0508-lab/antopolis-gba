@@ -13,6 +13,7 @@
 #include "terrain_food.h"
 #include "food_patch.h"  // evenly sample authored Map Maker berries across large maps
 #include "editor_nest.h" // keep both queen starts distinct after Map Maker resizes
+#include "map_maker.h"   // Map Maker: fill, raise/lower, mirror painting, UNDO / REDO history
 #include "practice_queen.h" // protect the last queen heart at the actual hit site
 #include "newgame_presets.h" // quick guided/wild starts; existing game rules only
 #include "colony_foraging.h" // adjacent berries outrank empty trails
@@ -1884,6 +1885,23 @@ static void floor_tiles(void) {
   for (i=0; i<sizeof eye_baked_floor / sizeof eye_baked_floor[0]; i++)
     d[i] = eye_baked_floor[i];
 }
+// ANT EYE distance haze: far ants, berries, nests and plants fade toward the horizon colour, the same way the Mode-7
+// floor already fades (its fog reaches about 5/16 at 7 cells and 7/16 at 11). Two steps, built from the sprite banks
+// 0 (your ants), 1 (red ants) and 6 (scenery) into the unused OBJ banks 11-13 and 14, 15, 9.
+static const u8 EHZB[2][3] = {{11, 12, 13}, {14, 15, 9}};
+static void eye_haze_pal(void) {
+  static const u8 SRC[3] = {0, 1, 6}, MIX[2] = {5, 8};   // sixteenths of the horizon colour mixed in
+  u16 hz = skyg[160], v; u8 l, b, i, r, g, bl, hr = hz & 31, hg = (hz >> 5) & 31, hb = (hz >> 10) & 31;
+  for (l = 0; l < 2; l++) for (b = 0; b < 3; b++) for (i = 0; i < 16; i++) {
+    v = OBJPAL[SRC[b] * 16 + i]; r = v & 31; g = (v >> 5) & 31; bl = (v >> 10) & 31;
+    r = (u8)(r + ((s16)hr - r) * MIX[l] / 16); g = (u8)(g + ((s16)hg - g) * MIX[l] / 16); bl = (u8)(bl + ((s16)hb - bl) * MIX[l] / 16);
+    OBJPAL[EHZB[l][b] * 16 + i] = RGB(r, g, bl);
+  }
+}
+static u8 ehz(u8 pal, u8 lv) {                         // the hazed bank for a sprite bank at haze step lv (0 = near, no haze)
+  if (!lv || (pal == 0 && cht[6])) return pal;         // PARTY ANTS keep cycling their rainbow
+  return pal == 0 ? EHZB[lv - 1][0] : pal == 1 ? EHZB[lv - 1][1] : pal == 6 ? EHZB[lv - 1][2] : pal;
+}
 static void floor_pal(void) {
   static const u16 FP[24] = {RGB(5,12,24), RGB(12,20,30), RGB(22,27,31),                                        // water
     RGB(27,23,14), RGB(30,27,18), RGB(22,18,10), RGB(17,15,13),                                                   // sand
@@ -1966,6 +1984,7 @@ static void sky_init(void) {                           // DAY / SUNSET / NIGHT
     for (j = 0; j < 3; j++) c[j] = (u8)(TOP[k][j] + (HOR[k][j] - TOP[k][j]) * t / 16);
     skyg[y] = RGB(c[0], c[1], c[2]);
   }
+  eye_haze_pal();
 }
 static void pano_init(void) {                          // skyline on BG0: tiles 64.. of charblock 0, map in screenblock 27
   u16 i; volatile u16 *m = (volatile u16 *)0x0600D800;
@@ -2160,6 +2179,7 @@ static void eye_render(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob,
     eslot = 3; }
   for (j = 0; j < eon && eslot < 128u; j++) {
     EObj *o = &eo[eord[j]]; s32 d = o->d, sc = 251658 / d, xx = 120 + 192 * (s32)o->sd / d, yg = eye_ground_screen_y(d, chase); u8 m; u16 tile; u8 pal = 6;
+    u8 hl = (u8)(d >= 11 * 256 ? 2 : d >= 7 * 256 ? 1 : 0);   // distance haze step
     if (yg > 127) yg = 127;
     switch (o->kind) {
     case 0: {
@@ -2171,15 +2191,15 @@ static void eye_render(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob,
         else tile = (u16)(mv && fr ? EYEAXT : EY2T + 32);
       } else tile = (u16)(mv && fr ? EY2T + (car ? 16 : 0) : BIGT + (car ? 16 : 0));
       if (view == 3) m = (u8)(m + 16);
-      espr(xx, yg - (13 * SCB[m & 15] >> 8) - (mv && fr ? 1 : 0), tile, pal, 2, m);
+      espr(xx, yg - (13 * SCB[m & 15] >> 8) - (mv && fr ? 1 : 0), tile, ehz(pal, hl), 2, m);
       if (eye_shadow_room(eslot, j, eon))
-        espr(xx, yg - (13 * SCB[m & 15] >> 8), EY2T + 64, 6, 2, m & 15);   // optional shadow
+        espr(xx, yg - (13 * SCB[m & 15] >> 8), EY2T + 64, ehz(6, hl), 2, m & 15);   // optional shadow
       break; }
-    case 2: m = scb_of(sc * 3 / 2); espr(xx, yg - (13 * SCB[m] >> 8), BIGT + 32, o->a, 2, (u8)(o->a ? m + 16 : m)); break;
-    case 3: m = scb_of(sc * 5 / 2); espr(xx, yg - (12 * SCB[m] >> 8), EY2T + 80, 6, 2, m); break;
+    case 2: m = scb_of(sc * 3 / 2); espr(xx, yg - (13 * SCB[m] >> 8), BIGT + 32, ehz(o->a, hl), 2, (u8)(o->a ? m + 16 : m)); break;
+    case 3: m = scb_of(sc * 5 / 2); espr(xx, yg - (12 * SCB[m] >> 8), EY2T + 80, ehz(6, hl), 2, m); break;
     case 4: m = scb_of(sc * 3 / 4);
-      espr(xx, yg - (10 * SCB[m] >> 8), BIGT + 48, 6, 2, m);
-      if (eye_shadow_room(eslot, j, eon)) espr(xx, yg - (13 * SCB[m] >> 8), EY2T + 64, 6, 2, m);
+      espr(xx, yg - (10 * SCB[m] >> 8), BIGT + 48, ehz(6, hl), 2, m);
+      if (eye_shadow_room(eslot, j, eon)) espr(xx, yg - (13 * SCB[m] >> 8), EY2T + 64, ehz(6, hl), 2, m);
       break;
     default: {
       static const u8 DSC[6] = {5, 4, 3, 6, 4, 6};          // size of each decor kind, in quarters of an ant
@@ -2190,7 +2210,7 @@ static void eye_render(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob,
       {
         u8 seed = (u8)((o->rx >> 8) ^ ((o->ry >> 8) << 1));
         int bloom_x = xx + eye_plant_sway((u8)frc, seed, o->a);
-        espr(bloom_x, eye_decor_ground_center((s16)yg, (u16)SCB[m]), tile, 6, 1,
+        espr(bloom_x, eye_decor_ground_center((s16)yg, (u16)SCB[m]), tile, ehz(6, hl), 1,
              (u8)((seed & 1u) ? m + 16 : m));
       }
       break; }
@@ -3574,50 +3594,111 @@ static void gfx_init(void) {                          // palettes, tiles, maps, 
 }
 
 // ---------- MAP EDITOR (title screen: tap SELECT). Paint a map, it is saved on the cartridge as MY MAP ----------
-#define ET_N 7
-static const char *const ETN[ET_N] = {"WATER", "SAND", "GRASS", "HILL", "BERRIES", "YOUR NEST", "RED NEST"};
-static u8 etool = 3, ebr = 1;
+// Map Maker tools (fill, raise, lower, mirror painting, UNDO / REDO) live in map_maker.h, which has its own test.
+#define ET_N 9
+#define ET_NEST 7                                   // tools 7 and 8 move the nests
+static const char *const ETN[ET_N] = {"WATER", "SAND", "GRASS", "HILL", "BERRIES", "RAISE", "LOWER", "YOUR NEST", "RED NEST"};
+static u8 etool = 3, ebr = 1;                       // ebr: brush 1 3 5 7, or 0 = FILL a whole patch
+static u8 emir, eland, enote, epend;                // mirror mode, NEW LAND style, frames left on a note, stroke not yet saved for UNDO
+static u8 ens[4];                                   // both nests, packed for map_maker.h
+EWRAM static MMHist ehist;                          // UNDO / REDO: whole-map snapshots in one 9.6 KB pool
+// Cache only the Map Maker menu's expensive summary. All edits occur
+// outside the menu except resize/clear, which invalidate it explicitly.
+// This adds four small bytes, not a map buffer or per-frame computation.
+static u8 em_dirty = 1, em_ok;
+static u16 em_berries;
+static void ed_nests_out(void) { ens[0] = nestx[0]; ens[1] = nesty[0]; ens[2] = nestx[1]; ens[3] = nesty[1]; }
+static void ed_snap(void) {                         // remember the map as it is now, just before it changes
+  ed_nests_out(); mm_begin_edit(&ehist, &hgt[0][0], &food[0][0], MAXW, mw, mh, ens); epend = 0;
+}
+static u8 ed_hist(u8 redo) {                        // UNDO (0) or REDO (1); returns 1 when the map changed back
+  u8 ok;
+  ed_nests_out();
+  ok = redo ? mm_redo(&ehist, &hgt[0][0], &food[0][0], MAXW, &mw, &mh, ens)
+            : mm_undo(&ehist, &hgt[0][0], &food[0][0], MAXW, &mw, &mh, ens);
+  if (!ok) return 0;
+  nestx[0] = ens[0]; nesty[0] = ens[1]; nestx[1] = ens[2]; nesty[1] = ens[3];
+  if (cx >= W) cx = (u8)(W - 1); if (cy >= H) cy = (u8)(H - 1);
+  em_dirty = 1;
+  return 1;
+}
 static void ed_bar(void) {
-  static const u8 SWT[ET_N] = {2, 2, 2, 2, 0, 0, 0}, SWP[ET_N] = {14, 2, 13, 4, 8, 1, 8};
-  static const char SWC[ET_N] = {0, 0, 0, 0, '%', '$', '@'};
+  static const u8 SWT[ET_N] = {2, 2, 2, 2, 0, 0, 0, 0, 0}, SWP[ET_N] = {14, 2, 13, 4, 8, 13, 8, 1, 8};
+  static const char SWC[ET_N] = {0, 0, 0, 0, '%', '+', '-', '$', '@'};
+  static const char *const MTAG[MM_MIR_N] = {"", "LR", "TB", "4W", "SP"};
   u8 i, x;
   ov_fill(1, 1, 17, 19);
   ps(0, 17, "\1 PAINT \3\4 TOOL \5 MENU", 1); pn(24, 17, mw, 10); pc(26, 17, 'X', 10); pn(27, 17, mh, 10);
   for (i = 0; i < ET_N; i++) {
-    x = (u8)(1 + i * 4);
+    x = (u8)(1 + i * 3);
     pc((u8)(x - 1), 18, i == etool ? '>' : ' ', 2);
     if (SWC[i]) { pc(x, 18, SWC[i], SWP[i]); pc((u8)(x + 1), 18, SWC[i], SWP[i]); }
     else { BGMAP1[18 * 32 + x] = BGMAP1[18 * 32 + x + 1] = (u16)(SWT[i] | (SWP[i] << 12)); }
   }
-  ps(0, 19, ETN[etool], 2); ps(11, 19, "\6 BRUSH", 1); pc(19, 19, (char)('0' + ebr), 1); ps(23, 19, "\2 PICK", 1);
+  ps(0, 19, ETN[etool], 2); ps(10, 19, "\6", 1);
+  if (ebr) { ps(12, 19, "SIZE", 1); pc(17, 19, (char)('0' + ebr), 1); } else ps(12, 19, "FILL", 13);
+  ps(19, 19, "\2 PICK", 1); ps(27, 19, MTAG[emir], 13);
 }
+static void ed_note(const char *s) { ps(0, 19, "         ", 2); ps(0, 19, s, 13); enote = 90; }   // a short word where the tool name is
 static void ed_area(s8 x0, s8 y0, s8 r) {          // redraw cells around a spot (edges and nest mounds change)
   s8 x, y;
   for (y = (s8)(y0 - r); y <= y0 + r; y++) for (x = (s8)(x0 - r); x <= x0 + r; x++) if (x >= 0 && y >= 0 && x < W && y < H) draw_cell((u8)x, (u8)y);
 }
-static void ed_put(s8 x, s8 y) {                    // the current tool on one cell
+static u8 ed_cell(u8 x, u8 y, u8 op) {              // one tool on one cell; the first real change of a stroke saves the map for UNDO
+  u8 h = hgt[y][x], f = food[y][x];
+  if (!mm_apply(&hgt[0][0], &food[0][0], MAXW, x, y, op, ens)) return 0;
+  if (epend) { hgt[y][x] = h; food[y][x] = f; ed_snap(); mm_apply(&hgt[0][0], &food[0][0], MAXW, x, y, op, ens); }
+  return 1;
+}
+static void ed_put(s8 x, s8 y) {                    // the current tool on one brush cell (RAISE and LOWER once per stroke)
+  u8 *t;
   if (x < 0 || y < 0 || x >= W || y >= H) return;
-  if (etool < 4) {
-    if (is_nest((u8)x, (u8)y) && etool == 0) return;   // a nest never sits in water
-    hgt[y][x] = etool; food[y][x] = 0;
-  } else if (etool == 4) { if (!hgt[y][x]) hgt[y][x] = 2; if (!is_nest((u8)x, (u8)y)) food[y][x] = 1; }
+  t = &gen_scratch.route.seen[y][x];
+  if (etool == MM_RAISE || etool == MM_LOWER) { if (*t) return; *t = 1; }
+  ed_cell((u8)x, (u8)y, etool);
+}
+static void ed_stroke(void) {                       // a new press of A: nothing touched yet, nothing saved yet
+  u8 x, y;
+  for (y = 0; y < H; y++) for (x = 0; x < W; x++) gen_scratch.route.seen[y][x] = 0;
+  epend = 1;
+}
+static void ed_fill(void) {                         // FILL: the whole patch of the same ground under the cursor (and its mirror)
+  u16 *q = gen_scratch.route.queue; u8 *seen = &gen_scratch.route.seen[0][0];
+  u8 n, j, x, y, px[4], py[4];
+  if (etool >= ET_NEST) return;
+  for (y = 0; y < H; y++) for (x = 0; x < W; x++) gen_scratch.route.seen[y][x] = 0;
+  n = mm_mirror_points(emir, cx, cy, W, H, px, py);
+  for (j = 0; j < n; j++) mm_region(&hgt[0][0], &food[0][0], MAXW, W, H, px[j], py[j], q, seen);
+  ed_nests_out();
+  for (y = 0; y < H; y++) for (x = 0; x < W; x++) if (gen_scratch.route.seen[y][x]) ed_cell(x, y, etool);
+  win_all();
+}
+static void ed_nest_at(u8 t, u8 x, u8 y) {
+  u8 ox = nestx[t], oy = nesty[t];
+  nestx[t] = x; nesty[t] = y;
+  if (!hgt[y][x]) hgt[y][x] = 2;
+  food[y][x] = 0;
+  ed_area((s8)ox, (s8)oy, 2); ed_area((s8)x, (s8)y, 2);
 }
 static void ed_paint(void) {
-  s8 r = (s8)(ebr >> 1), dx, dy; u8 t, ox, oy;
-  if (etool >= 5) {                                 // move a nest
-    t = (u8)(etool - 5);
-    if (cx == nestx[t ^ 1] && cy == nesty[t ^ 1]) return;
-    ox = nestx[t]; oy = nesty[t]; nestx[t] = cx; nesty[t] = cy;
-    if (!hgt[cy][cx]) hgt[cy][cx] = 2;
-    food[cy][cx] = 0;
-    ed_area((s8)ox, (s8)oy, 2); ed_area((s8)cx, (s8)cy, 2);
+  s8 r = (s8)(ebr >> 1), dx, dy; u8 t, n, j, px[4], py[4], mx, my, mo;
+  ed_nests_out();
+  if (etool >= ET_NEST) {                           // move a nest; with MIRROR on, the other nest moves to the mirror spot
+    t = (u8)(etool - ET_NEST);
+    mo = emir && mm_mirror_nest(emir, cx, cy, W, H, &mx, &my);
+    if (!mo && cx == nestx[t ^ 1] && cy == nesty[t ^ 1]) return;
+    if (cx == nestx[t] && cy == nesty[t] && (!mo || (mx == nestx[t ^ 1] && my == nesty[t ^ 1]))) return;
+    if (epend) ed_snap();
+    ed_nest_at(t, cx, cy);
+    if (mo) ed_nest_at((u8)(t ^ 1), mx, my);
     return;
   }
-  for (dy = -r; dy <= r; dy++) for (dx = -r; dx <= r; dx++) ed_put((s8)(cx + dx), (s8)(cy + dy));
-  ed_area((s8)cx, (s8)cy, (s8)(r + 1));
+  n = mm_mirror_points(emir, cx, cy, W, H, px, py);
+  for (j = 0; j < n; j++) for (dy = -r; dy <= r; dy++) for (dx = -r; dx <= r; dx++) ed_put((s8)(px[j] + dx), (s8)(py[j] + dy));
+  for (j = 0; j < n; j++) ed_area((s8)px[j], (s8)py[j], (s8)(r + 1));
 }
 static void ed_pick(void) {
-  etool = (cx == nestx[0] && cy == nesty[0]) ? 5 : (cx == nestx[1] && cy == nesty[1]) ? 6 : food[cy][cx] ? 4 : hgt[cy][cx];
+  etool = (cx == nestx[0] && cy == nesty[0]) ? ET_NEST : (cx == nestx[1] && cy == nesty[1]) ? ET_NEST + 1 : food[cy][cx] ? 4 : hgt[cy][cx];
 }
 static void ed_store(void) {                        // the world -> MY MAP letters -> cartridge
   static const char LC[4] = {'w', 's', 'g', 'h'};
@@ -3631,11 +3712,57 @@ static void ed_store(void) {                        // the world -> MY MAP lette
   }
   myhm.w = mw; myhm.h = mh; my_save(); ach_get(6); if (mw == 96 && mh == 96) ach_get(54);
 }
-// Cache only the Map Maker menu's expensive summary. All edits occur
-// outside the menu except resize/clear, which invalidate it explicitly.
-// This adds four small bytes, not a map buffer or per-frame computation.
-static u8 em_dirty = 1, em_ok;
-static u16 em_berries;
+// ---------- NEW LAND: build a fresh map at the current size, from the game's own map builders ----------
+#define EL_N 8
+static const char *const ELAND[EL_N] = {"MEADOW", "RIVER", "LAKES", "CANYON", "ISLANDS", "HIGHLANDS", "SWAMP", "SURPRISE"};
+static void ed_gen_extra(u8 s) {                    // ISLANDS (4), HIGHLANDS (5), SWAMP (6): only the editor makes these
+  u8 x, y, k, i, sc = (u8)((u16)(W * H) / 1024), want; s16 v;
+  if (!sc) sc = 1;
+  for (y = 0; y < H; y++) for (x = 0; x < W; x++) { fld[y][x] = s == 4 ? -70 : s == 5 ? 45 : -12; food[y][x] = 0; ph[y][x] = 0; }
+  if (s == 4) blob((u8)(9 * sc), 3, 6, 130);                                           // round islands in open water
+  else if (s == 5) { blob((u8)(14 * sc), 2, 5, 60); blob((u8)(4 * sc), 2, 4, -90); }   // high hills, a few low dips
+  else { blob((u8)(20 * sc), 1, 3, -45); blob((u8)(14 * sc), 1, 3, 45); }              // pools and tufts in wet sand
+  for (y = 0; y < H; y++) for (x = 0; x < W; x++) { v = fld[y][x]; hgt[y][x] = v <= -25 ? 0 : v < 0 ? 1 : v < 50 ? 2 : 3; }
+  nestx[0] = (u8)(3 + (rnd() & 1)); nesty[0] = (u8)(H - 6 + (rnd() & 1)); nestx[1] = (u8)(W - 5 + (rnd() & 1)); nesty[1] = (u8)(4 + (rnd() & 1));
+  flat_nests();
+  if (s != 5) beach();
+  smooth(); flat_nests();
+  npatch = 0; want = (u8)(6 + 2 * sc); if (want > 16) want = 16;
+  for (i = 0; i < 2; i++) {
+    u8 fx, fy;
+    if (food_start_anchor(&hgt[0][0], MAXW, W, H, nestx[i], nesty[i], nestx[i ^ 1], nesty[i ^ 1], &fx, &fy)) { pfx[npatch] = fx; pfy[npatch] = fy; npatch++; }
+  }
+  for (k = 0; k < 120 && npatch < want; k++) {
+    x = (u8)(rnd() % W); y = (u8)(rnd() % H);
+    if (hgt[y][x] && dist(x, nestx[0]) + dist(y, nesty[0]) > 6 && dist(x, nestx[1]) + dist(y, nesty[1]) > 6) { pfx[npatch] = x; pfy[npatch] = y; npatch++; }
+  }
+}
+static void ed_mirror_all(void) {                   // copy one half (or quarter) of the map onto the rest, nests too
+  u8 x, y, n, j, px[4], py[4], mx, my;
+  for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+    if ((emir == MM_MIR_LR || emir == MM_MIR_4) && x >= W / 2) continue;
+    if ((emir == MM_MIR_TB || emir == MM_MIR_4) && y >= H / 2) continue;
+    if (emir == MM_MIR_SPIN && (u16)(y * W + x) > (u16)((H - 1 - y) * W + (W - 1 - x))) continue;
+    n = mm_mirror_points(emir, x, y, W, H, px, py);
+    for (j = 1; j < n; j++) { hgt[py[j]][px[j]] = hgt[y][x]; food[py[j]][px[j]] = food[y][x]; }
+  }
+  if (mm_mirror_nest(emir, nestx[0], nesty[0], W, H, &mx, &my)) { nestx[1] = mx; nesty[1] = my; }
+  flat_nests();
+}
+static void ed_new_land(u8 s) {
+  u8 x, y, i, smt = mapt, stw = tw, sth = th;
+  if (s >= EL_N - 1) s = (u8)(rnd() % (EL_N - 1));   // SURPRISE: any of the others
+  if (s < NSTYLE) { mapt = s; tw = mw; th = mh; gen_world(); mapt = smt; tw = stw; th = sth; }
+  else ed_gen_extra(s);
+  // Editor maps keep one berry at each bush centre (as a new design always has); no scent trails.
+  for (y = 0; y < H; y++) for (x = 0; x < W; x++) { food[y][x] = 0; ph[y][x] = 0; }
+  for (i = 0; i < npatch; i++) if (pfx[i] < W && pfy[i] < H && hgt[pfy[i]][pfx[i]]) food[pfy[i]][pfx[i]] = 1;
+  if (emir) ed_mirror_all();
+  for (i = 0; i < 2; i++) { if (!hgt[nesty[i]][nestx[i]]) hgt[nesty[i]][nestx[i]] = 2; food[nesty[i]][nestx[i]] = 0; }
+  bfs(0);
+  if (dnp[0][nesty[1]][nestx[1]] == NOPATH) path(nestx[0], nesty[0], nestx[1], nesty[1]);   // always a way from nest to nest
+  pdirty = 1;
+}
 static void ed_resize(u8 nw, u8 nh) {
   u8 x, y, i;
   for (y = 0; y < nh; y++) for (x = 0; x < nw; x++) if (x >= mw || y >= mh) { hgt[y][x] = 2; food[y][x] = 0; ph[y][x] = 0; }
@@ -3653,9 +3780,11 @@ static void ed_resize(u8 nw, u8 nh) {
   if (cx >= W) cx = (u8)(W - 1); if (cy >= H) cy = (u8)(H - 1);
   em_dirty = 1; // actual terrain and nest changes require a new summary
 }
-#define EM_N 7
-static const char *const EITEM[EM_N] = {"KEEP EDITING", "SAVE AND PLAY", "SAVE AND QUIT", "WIDTH", "HEIGHT", "CLEAR TO GRASS", "QUIT WITHOUT SAVING"};
+#define EM_N 12
+static const char *const EITEM[EM_N] = {"KEEP EDITING", "SAVE AND PLAY", "SAVE AND QUIT", "WIDTH", "HEIGHT", "CLEAR TO GRASS",
+  "UNDO / REDO", "MIRROR", "NEW LAND", "WHOLE MAP", "HELP", "QUIT WITHOUT SAVING"};
 static void em_draw(u8 sel, u8 conf) {
+  static const char *const MIRN[MM_MIR_N] = {"OFF", "LEFT RIGHT", "TOP BOTTOM", "4 WAY", "SPIN"};
   u8 i, y, x;
   if (em_dirty) {
     em_berries = 0;
@@ -3666,24 +3795,25 @@ static void em_draw(u8 sel, u8 conf) {
     em_dirty = 0;
   }
   ov_fill(1, 3, 0, 19); ui_full();
-  big(1, "MAP EDITOR");
-  pm_rule(3);
-  ps(2, 4, "SIZE", 9); pn(11, 4, mw, 3); ps(14, 4, "X", 10); pn(16, 4, mh, 3);
-  ps(2, 5, "BERRIES", 9); if (em_berries > 99u) ps(11, 5, "99+", 3); else pn(11, 5, (u8)em_berries, 3);
-  if (em_berries > FOOD_PATCH_LIMIT) ps(14, 5, "16 REGROW SITES", 10);
-  ps(2, 6, "PATH", 9); ps(11, 6, em_ok ? "ANTS CAN WALK" : "NONE: GAME CUTS ONE", em_ok ? 13 : 8);
-  ps(11, 7, "NEST TO NEST", 10);
-  pm_rule(9);
+  ps(2, 1, "MAP EDITOR", 9); ps(16, 1, "SIZE", 9); pn(21, 1, mw, 3); ps(24, 1, "X", 10); pn(26, 1, mh, 3);
+  ps(2, 2, "BERRIES", 9); if (em_berries > 99u) ps(11, 2, "99+", 3); else pn(11, 2, (u8)em_berries, 3);
+  if (em_berries > FOOD_PATCH_LIMIT) ps(14, 2, "16 REGROW SITES", 10);
+  ps(2, 3, "PATH", 9); ps(11, 3, em_ok ? "ANTS CAN WALK" : "NONE: GAME CUTS ONE", em_ok ? 13 : 8);
+  pm_rule(4);
   for (i = 0; i < EM_N; i++) {
-    y = (u8)(10 + i);
+    y = (u8)(5 + i);
     if (i == sel) BGMAP1[y * 32 + 1] = (u16)((ORN + 5) | (9 << 12));
     ps(3, y, (conf && i == sel) ? "SURE? \1 YES  \2 NO" : EITEM[i], i == sel ? 9 : 3);
     if (i == 3) { pc(18, y, '<', 10); pn(20, y, mw, 9); pc(23, y, '>', 10); }
     if (i == 4) { pc(18, y, '<', 10); pn(20, y, mh, 9); pc(23, y, '>', 10); }
+    if (i == 6) { pc(18, y, '<', mm_can_undo(&ehist) ? 13 : 15); pc(23, y, '>', mm_can_redo(&ehist) ? 13 : 15); }
+    if (i == 7) { pc(13, y, '<', 10); ps(15, y, MIRN[emir], 9); pc(26, y, '>', 10); }
+    if (i == 8) { pc(13, y, '<', 10); ps(15, y, ELAND[eland], 9); pc(26, y, '>', 10); }
   }
-  ps(1, 18, sel == 3 || sel == 4 ? "LEFT RIGHT: CHANGE SIZE" : "\1 CHOOSE   \5 BACK", 10);
+  ps(1, 18, sel == 3 || sel == 4 ? "LEFT RIGHT: CHANGE SIZE" : sel == 6 ? "LEFT: UNDO   RIGHT: REDO"
+          : sel == 7 ? "LEFT RIGHT: PICK A MIRROR" : sel == 8 ? "LEFT RIGHT: PICK  \1 BUILD" : "\1 CHOOSE   \5 BACK", 10);
 }
-static u8 ed_menu(void) {                           // 0 keep editing, 1 save + play, 2 save + quit, 3 quit
+static u8 ed_menu(void) {                           // 0 keep editing, 1 save + play, 2 save + quit, 3 quit, 4 whole map, 5 help
   u8 sel = 0, conf = 0, r = 255; u16 k, p, prev;
   hide_all(); vsync(); oam_flush();
   while (joy()) vsync();
@@ -3698,21 +3828,48 @@ static u8 ed_menu(void) {                           // 0 keep editing, 1 save + 
     if (p & J_DOWN) { sel = sel == EM_N - 1 ? 0 : sel + 1; sfx_food(); }
     if ((sel == 3 || sel == 4) && (p & (J_LEFT | J_RIGHT))) {
       s8 d = (p & J_RIGHT) ? 8 : -8; u8 v = (u8)((sel == 3 ? mw : mh) + d);
-      if (v >= 32 && v <= 96) { ed_resize(sel == 3 ? v : mw, sel == 4 ? v : mh); sfx_mana(); }
+      if (v >= 32 && v <= 96) { ed_snap(); ed_resize(sel == 3 ? v : mw, sel == 4 ? v : mh); sfx_mana(); }
     }
+    if (sel == 6 && (p & (J_LEFT | J_RIGHT | J_A))) { if (ed_hist((u8)((p & J_RIGHT) != 0))) sfx_mana(); else sfx_deny(); }
+    if (sel == 7 && (p & (J_LEFT | J_RIGHT | J_A))) { emir = (u8)((emir + ((p & J_LEFT) ? MM_MIR_N - 1 : 1)) % MM_MIR_N); sfx_food(); }
+    if (sel == 8 && (p & (J_LEFT | J_RIGHT))) { eland = (u8)((eland + ((p & J_LEFT) ? EL_N - 1 : 1)) % EL_N); sfx_food(); }
     if (p & J_A) {
       if (sel == 0) r = 0; else if (sel == 1) r = 1; else if (sel == 2) r = 2;
-      else if (sel == 5) { u8 x, y; for (y = 0; y < H; y++) for (x = 0; x < W; x++) { hgt[y][x] = 2; food[y][x] = 0; } em_dirty = 1; sfx_flood(); }
-      else if (sel == 6) { conf = 1; sfx_deny(); }
+      else if (sel == 5) { u8 x, y; ed_snap(); for (y = 0; y < H; y++) for (x = 0; x < W; x++) { hgt[y][x] = 2; food[y][x] = 0; } em_dirty = 1; sfx_flood(); }
+      else if (sel == 8) { ed_snap(); ed_new_land(eland); em_dirty = 1; sfx_flood(); }
+      else if (sel == 9) r = 4;
+      else if (sel == 10) r = 5;
+      else if (sel == 11) { conf = 1; sfx_deny(); }
     }
     em_draw(sel, conf);
   }
   while (joy()) vsync();
   return r;
 }
+static void ed_help(void) {                         // HELP: every Map Maker button on one page
+  hide_all(); oam_flush();
+  ov_fill(0, 0, 0, 19); ui_full();
+  ps(2, 1, "MAP EDITOR BUTTONS", 9); pm_rule(2);
+  ps(2, 3, "\1 PAINT. HOLD \1 AND MOVE", 3);
+  ps(2, 4, "\3 \4 CHANGE THE TOOL", 3);
+  ps(2, 5, "\2 PICK THE TOOL UNDER YOU", 3);
+  ps(2, 6, "\6 SIZE 1 3 5 7 OR FILL", 3);
+  ps(2, 7, "HOLD \6 AND PRESS \3: UNDO", 3);
+  ps(2, 8, "HOLD \6 AND PRESS \4: REDO", 3);
+  ps(2, 9, "\5 MENU", 3);
+  pm_rule(11);
+  ps(2, 12, "RAISE: LAND GOES UP ONE", 3);
+  ps(2, 13, "LOWER: LAND GOES DOWN ONE", 3);
+  ps(2, 14, "FILL: PAINTS A WHOLE PATCH", 3);
+  ps(2, 15, "MIRROR: PAINTS BOTH SIDES", 3);
+  ps(2, 16, "NEW LAND: MAKES A FRESH MAP", 3);
+  ps(2, 18, "\1 OR \2: BACK", 10);
+  wait_keys(J_A | J_B | J_START);
+  while (joy()) vsync();
+}
 static u8 editor(void) {                            // returns 1 = play MY MAP now
   const HandMap *hm = hmap(mapt);
-  u16 k, p, prev = 0, last = 0; u8 dirs, rep = 0, fire, mx, my, i, res = 255, r;
+  u16 k, p, prev = 0, last = 0, old; u8 dirs, rep = 0, fire, mx, my, i, res = 255, r, selu = 0, n, px[4], py[4];
   DISPCNT = 0x80;
   if (mapt == MMY && !has_my) {                     // a fresh map: grass, with the two nests
     mw = tw; mh = th;
@@ -3730,6 +3887,7 @@ static u8 editor(void) {                            // returns 1 = play MY MAP n
     for (i = 0; i < npatch; i++) if (pfx[i] < W && pfy[i] < H && hgt[pfy[i]][pfx[i]]) food[pfy[i]][pfx[i]] = 1;
   }
   for (i = 0; i < MAXA; i++) ant[i].alive = 0;
+  mm_hist_clear(&ehist); epend = 0; enote = 0;
   cx = (u8)(nestx[0] + 2); cy = (u8)(nesty[0] - 2); if (cx >= W) cx = (u8)(W - 1);
   camx = 0; camy = (u8)(H - VH); follow(); scx = (s16)camx * 8; scy = (s16)camy * 8;
   win_all(); ov_clear(); ed_bar();
@@ -3743,7 +3901,7 @@ static u8 editor(void) {                            // returns 1 = play MY MAP n
     BG0HOFS = BG2HOFS = (u16)scx; BG0VOFS = BG2VOFS = (u16)scy; oam_flush();
     BGPAL[176 + 3] = ant_water_shimmer(frc, 0); BGPAL[176 + 14] = ant_water_shimmer(frc, 1);
     OBJPAL[32 + 3] = RGB(31, 26 + ((frc >> 2) & 3), (frc & 16) ? 4 : 12);
-    k = joy(); p = k & ~prev; prev = k;
+    k = joy(); old = prev; p = k & ~prev; prev = k;
     dirs = (u8)(k & 15); mx = cx; my = cy;
     if (dirs != last) { rep = 0; last = dirs; }
     if (dirs) {
@@ -3756,19 +3914,34 @@ static u8 editor(void) {                            // returns 1 = play MY MAP n
         if ((dirs & J_DOWN) && cy < H - 1) cy++;
       }
     }
-    if (p & J_L) { etool = (u8)((etool + ET_N - 1) % ET_N); sfx_food(); ed_bar(); }
-    if (p & J_R) { etool = (u8)((etool + 1) % ET_N); sfx_food(); ed_bar(); }
-    if (p & J_SEL) { ebr = ebr == 1 ? 3 : ebr == 3 ? 5 : 1; sfx_food(); ed_bar(); }
+    if (enote && !--enote) ed_bar();
+    if (k & J_SEL) {                                // SELECT held: L = UNDO, R = REDO
+      if (p & J_SEL) selu = 0;
+      if (p & (J_L | J_R)) {
+        u8 redo = (u8)((p & J_R) != 0);
+        selu = 1;
+        if (ed_hist(redo)) { sfx_mana(); follow(); scx = (s16)camx * 8; scy = (s16)camy * 8; win_all(); ed_bar(); ed_note(redo ? "REDONE" : "UNDONE"); }
+        else { sfx_deny(); ed_note(redo ? "NO REDO" : "NO UNDO"); }
+      }
+    } else {
+      if ((old & J_SEL) && !selu) { ebr = ebr == 1 ? 3 : ebr == 3 ? 5 : ebr == 5 ? 7 : ebr == 7 ? 0 : 1; sfx_food(); ed_bar(); }   // let go of SELECT: next brush
+      if (p & J_L) { etool = (u8)((etool + ET_N - 1) % ET_N); sfx_food(); ed_bar(); }
+      if (p & J_R) { etool = (u8)((etool + 1) % ET_N); sfx_food(); ed_bar(); }
+    }
     if (p & J_B) { ed_pick(); sfx_spawn(); ed_bar(); }
-    if ((k & J_A) && ((p & J_A) || mx != cx || my != cy)) { ed_paint(); if (p & J_A) sfx_raise(); }
+    if (p & J_A) { ed_stroke(); if (ebr || etool >= ET_NEST) ed_paint(); else ed_fill(); sfx_raise(); }
+    else if ((k & J_A) && (ebr || etool >= ET_NEST) && (mx != cx || my != cy)) ed_paint();
     if (p & J_START) {
       r = ed_menu();
-      if (r == 0) { ov_clear(); ed_bar(); follow(); scx = (s16)camx * 8; scy = (s16)camy * 8; win_all(); prev = joy(); continue; }
+      if (r == 4) map_view(); else if (r == 5) ed_help();
+      if (r == 0 || r >= 4) { ov_clear(); ed_bar(); follow(); scx = (s16)camx * 8; scy = (s16)camy * 8; win_all(); prev = joy(); continue; }
       if (r == 1 || r == 2) ed_store();
       res = r;
     }
     follow(); scroll_step(); win_sync();
     place16(MAXA + 2, 20, 2, cx * 8, cy * 8, 0);
+    n = emir ? mm_mirror_points(emir, cx, cy, W, H, px, py) : 1;   // white boxes show where MIRROR paints too
+    for (i = 1; i < 4; i++) { if (i < n) place16((u8)(MAXA + 2 + i), 20, 4, px[i] * 8, py[i] * 8, 0); else spr_hide((u8)(MAXA + 2 + i)); }
   }
   music_stop(); fade(0, 16); hide_all(); oam_flush(); ov_clear();
   if (res == 1) { mapt = MMY; return 1; }

@@ -23,6 +23,7 @@ check-eye-floor-bake:
 
 test: check-eye-floor-bake
 	python3 tools/test_eye_baked_floor.py
+	python3 tools/test_eye_haze.py
 	mkdir -p build
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_eye_orbit.c -o build/test_eye_orbit
 	./build/test_eye_orbit
@@ -41,6 +42,9 @@ test: check-eye-floor-bake
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_editor_nest.c -o build/test_editor_nest
 	./build/test_editor_nest
 	python3 tools/test_editor_menu_cache.py
+	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_map_maker.c -o build/test_map_maker
+	./build/test_map_maker
+	python3 tools/test_map_maker_wiring.py
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_practice_queen.c -o build/test_practice_queen
 	./build/test_practice_queen
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_newgame_presets.c -o build/test_newgame_presets
