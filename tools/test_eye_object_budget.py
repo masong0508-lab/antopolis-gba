@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 source=(Path(__file__).resolve().parents[1]/"src/main.c").read_text()
-obj=re.search(r"static void eo_add\(s32 rx,.*?\n\}",source,re.S)
+obj=re.search(r"IWRAM static void eo_add\(s32 rx,.*?\n\}",source,re.S)
 assert obj
 fixture=r"""
 #include <stdint.h>
@@ -19,6 +19,8 @@ typedef uint8_t u8; typedef int16_t s16; typedef int32_t s32;
 #define EOMAX 80
 typedef struct {s32 rx,ry;s16 d,sd;u8 kind,a,b,c;} EObj;
 static EObj eo[EOMAX];static u8 eon,eord[EOMAX];
+static s16 eod[EOMAX];static u8 eok[EOMAX];
+#define IWRAM
 """
 tests=r"""
 static void check_order(void){
@@ -27,6 +29,7 @@ static void check_order(void){
   for(unsigned j=0;j<eon;j++){
     assert(eord[j]<eon && !seen[eord[j]]);seen[eord[j]]=1;
     if(j)assert(eo[eord[j-1]].d<=eo[eord[j]].d);
+    assert(eod[j]==eo[eord[j]].d&&eok[j]==eo[eord[j]].kind); // fast copies stay in step
   }
 }
 static void add(int d,u8 kind,u8 tag){eo_add(d,0,kind,tag,0,0,0,256,0);check_order();}

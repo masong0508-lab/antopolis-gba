@@ -1,3 +1,28 @@
+## Faster ANT EYE frames (GBA, December 2026)
+
+ANT EYE now does about half as much work per frame, with the same
+picture. Four changes, each checked to give identical output:
+
+- **Scenery scan in fast memory:** the berry and scenery search runs
+  from IWRAM and steps each cell's depth and side by adding, not
+  multiplying. Cells that cannot reach the screen are skipped before
+  any hashing (`src/eye_cull.h`, proven by `tools/test_eye_cull.c`).
+- **Object list:** `eo_add` keeps a small copy of each object's depth
+  and kind, so the nearest-first sort reads two short arrays.
+- **Sprite copy:** the 1 KB sprite table goes to OAM by DMA.
+- **No slow divides:** each sprite's size, screen position and ground
+  line used three library divisions. A reciprocal table
+  (`src/eye_recip.h`, written by `tools/gen_eye_recip.py`) turns each
+  into one multiply. `tools/test_eye_recip.c` checks every depth and
+  every numerator ANT EYE can use against plain C division.
+
+Measured in the mGBA emulator on a local clang build (not hardware,
+and not the CI gcc ROM): a long walk in solo ANT EYE went from
+3748 to 1711 timer ticks per loop (one frame is 4389), and from
+0.77 to 1.0 loops per emulated frame. Real Game Boy Advance speed was
+not measured. The link build id stays A80, because shared simulation
+and synchronized controls did not change.
+
 ## Map Maker toolbox and ANT EYE distance haze (GBA, December 2026)
 
 **Map Maker** (title screen: SELECT) gets a bigger toolbox:

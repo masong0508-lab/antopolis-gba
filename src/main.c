@@ -14,6 +14,8 @@
 #include "food_patch.h"  // evenly sample authored Map Maker berries across large maps
 #include "editor_nest.h" // keep both queen starts distinct after Map Maker resizes
 #include "map_maker.h"   // Map Maker: fill, raise/lower, mirror painting, UNDO / REDO history
+#include "eye_cull.h"    // ANT EYE: skip scenery cells that cannot be on screen before any work on them
+#include "eye_recip.h"   // ANT EYE: exact table divisions by sprite depth (no slow library divide)
 #include "practice_queen.h" // protect the last queen heart at the actual hit site
 #include "newgame_presets.h" // quick guided/wild starts; existing game rules only
 #include "colony_foraging.h" // adjacent berries outrank empty trails
@@ -311,14 +313,23 @@ static void music_update(void), tm_update(void);
 static void vsync(void) { while (VCOUNT >= 160); while (VCOUNT < 160); music_update(); tm_update(); }
 
 // ---------- sprites (shadow OAM, copied in VBlank) ----------
-static u16 oam[128 * 4];
+static u16 oam[128 * 4] __attribute__((aligned(4)));   // word aligned for the DMA copy below
 static void spr(u8 s, int x, int y, u8 tile, u8 pal, u8 pri, u8 flip) {
   oam[s * 4] = (u16)(y & 0xFF); oam[s * 4 + 1] = (u16)((x & 0x1FF) | (flip ? 0x1000 : 0));
   oam[s * 4 + 2] = (u16)(tile | (pri << 10) | (pal << 12));
 }
 static void spr_hide(u8 s) { oam[s * 4] = 0x200; }
 static void hide_all(void) { u8 i; for (i = 0; i < 128; i++) spr_hide(i); }
-static void oam_flush(void) { u16 i; for (i = 0; i < 128 * 4; i++) OAMR[i] = oam[i]; }
+// One DMA3 burst of 256 words, not a 512-step CPU loop run from the cartridge.
+// It is called right after vsync(), so OAM changes while nothing is drawn.
+static void oam_flush(void) {
+  // DMA3 copies the 1 KB shadow to OAM in about 512 bus cycles. Writing the
+  // halves through IO16 keeps the host-compiled tests free of raw addresses.
+  u32 src = (u32)(uintptr_t)oam;
+  IO16(0xD4) = (u16)src; IO16(0xD6) = (u16)(src >> 16);
+  IO16(0xD8) = 0; IO16(0xDA) = 0x0700;                  // destination OAM 0x07000000
+  IO16(0xDC) = 256; IO16(0xDE) = 0x8400;                // 256 words; enable, 32-bit, start now
+}
 
 // ---------- tiles ----------
 static void put_tile(volatile u32 *d, const u8 *s, const u8 *rm) {   // GBC 2bpp planar -> GBA 4bpp
@@ -2048,6 +2059,7 @@ static void eye_compass(u8 fa, u8 vx, u8 vy, u8 carrying) { // row 0: reference 
 typedef struct { s32 rx, ry; s16 d, sd; u8 kind, a, b, c; } EObj;   // rx, ry: world position (1/256 cell)
 // kind: 0 ant (a = team, b = view+flags), 2 queen (a = team), 3 mound, 4 food, 5 decor (a = type), 6 jaw-food (not sorted)
 EWRAM static EObj eo[EOMAX]; static u8 eon, eord[EOMAX];
+static s16 eod[EOMAX]; static u8 eok[EOMAX];   // depth and kind in eord order, in fast IWRAM (eo is in slow EWRAM)
 static const s16 SCB[16] = {20, 25, 31, 38, 47, 59, 73, 90, 112, 139, 172, 213, 264, 328, 406, 504};
 // Perspective matrix factors are immutable: precompute the 16 divisions once
 // as 32 bytes of ROM data instead of making the ARM7 divide 16 times/frame.
@@ -2064,12 +2076,12 @@ static u8 scb_of(s32 sc) {
   }
   return lo;
 }
-static void eo_add(s32 rx, s32 ry, u8 kind, u8 a, u8 b, s32 fx, s32 fy, s32 cs, s32 sn) {
+IWRAM static void eo_add(s32 rx, s32 ry, u8 kind, u8 a, u8 b, s32 fx, s32 fy, s32 cs, s32 sn) {
   s32 dx = rx - fx, dy = ry - fy, d = (dx * cs + dy * sn) >> 8, sd;
   u8 j, i;
   if (d < 200 || d > 16 * 256) return;
   if (eon >= EOMAX && (kind != 4 && kind != 5)) return;
-  if (eon >= EOMAX && d >= eo[eord[eon - 1]].d) return;
+  if (eon >= EOMAX && d >= eod[eon - 1]) return;
   sd = (-dx * sn + dy * cs) >> 8;
   if (sd > d * 3 / 2 + 256 || sd < -d * 3 / 2 - 256) return;
   if (eon < EOMAX) { i = eon++; j = i; }
@@ -2081,12 +2093,13 @@ static void eo_add(s32 rx, s32 ry, u8 kind, u8 a, u8 b, s32 fx, s32 fy, s32 cs, 
     do {
       if (!j) return;
       i = eord[--j];
-    } while (eo[i].kind != kind);
-    if (d >= eo[i].d) return; // stable ties and already-closer objects
+    } while (eok[j] != kind);
+    if (d >= eod[j]) return; // stable ties and already-closer objects
   }
   eo[i].rx = rx; eo[i].ry = ry; eo[i].d = (s16)d; eo[i].sd = (s16)sd; eo[i].kind = kind; eo[i].a = a; eo[i].b = b;
-  for (; j > 0 && eo[eord[j - 1]].d > d; j--) eord[j] = eord[j - 1];
-  eord[j] = i;
+  // Sorted insert using the fast copies of depth and kind kept beside eord.
+  for (; j > 0 && eod[j - 1] > d; j--) { eord[j] = eord[j - 1]; eod[j] = eod[j - 1]; eok[j] = eok[j - 1]; }
+  eord[j] = i; eod[j] = (s16)d; eok[j] = kind;
 }
 static u8 ehash(u8 x, u8 y) { u16 h = (u16)(x * 73 + y * 151 + (x ^ y) * 29); h ^= h >> 5; return (u8)(h * 157 >> 3); }
 static u8 eslot;
@@ -2098,10 +2111,60 @@ static void espr(int cx, int cy, u16 tile, u8 pal, u8 sz, u8 m) {   // one affin
   oam[eslot * 4 + 2] = (u16)(tile | (1 << 10) | (pal << 12));
   eslot++;
 }
+// The 21 x 21 cells around the viewer: berries first (they also choose the
+// compass goal), then sparse scenery. This is the busiest loop of ANT EYE,
+// so it runs from fast IWRAM; it only calls eo_add, which is in IWRAM too.
+IWRAM static void eye_scan_cells(u8 vx, u8 vy, s32 ux, s32 uy, s32 cs, s32 sn) {
+  u8 x0 = vx > 10 ? vx - 10 : 0, y0 = vy > 10 ? vy - 10 : 0, x, y;
+  u8 x1 = (u8)(vx + 10 < W ? vx + 10 : W - 1), y1 = (u8)(vy + 10 < H ? vy + 10 : H - 1);
+  u16 bd = 999;
+  // Prioritize *playable* landmarks. With the fixed 80-object pool, early decorations
+  // previously crowded out later food pickups. Collect all visible food first.
+  for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) {
+    if (!food[y][x] || !hgt[y][x] || is_nest(x, y)) continue;   // most cells hold no berry: test that first
+    eo_add((s32)x * 256 + 128, (s32)y * 256 + 128, 4, 0, 0, ux, uy, cs, sn);
+    { u16 dd = (u16)(dist(x, vx) + dist(y, vy));
+      if (dd < bd) { bd = dd; efx = x; efy = y; ehas_f = 1; } }
+  }
+  // Sparse, deterministic scenery: keep the paths readable and avoid OAM clutter.
+  // Depth and side of each cell centre are stepped across the window, so cells
+  // behind or beside the camera are dropped before any hashing (eye_cull.h).
+  {
+    s32 rdx = (s32)x0 * 256 + 128 - ux, rdy = (s32)y0 * 256 + 128 - uy;
+    s32 rowD = rdx * cs + rdy * sn, rowS = -rdx * sn + rdy * cs;
+    for (y = y0; y <= y1; y++, rowD += sn * 256, rowS += cs * 256) {
+      s32 cD = rowD, cS = rowS;
+      for (x = x0; x <= x1; x++, cD += cs * 256, cS -= sn * 256) {
+        u8 h = hgt[y][x], r, t = 255;
+        if (!h || food[y][x]) continue;
+        if (!eye_cell_in_view(cD >> 8, cS >> 8) || is_nest(x, y)) continue;
+        // Level of detail for background only. Near scenery remains full;
+        // far decorations are thinned deterministically to preserve food,
+        // nest and ant visibility and avoid needless projection/OAM costs.
+        if (!eye_decor_visible((u8)(dist(x, vx) + dist(y, vy)),
+                               (u8)(x ^ (y << 1)))) continue;
+        r = ehash(x, y);
+        // Shore reeds only proliferate beside ACTUAL water. Other
+        // landmarks remain sparse and tied to their terrain class.
+        // Only potential reeds need four neighboring height checks.
+        {
+          u8 shore = 0;
+          if (h == 1 && r > 210)
+            shore = (u8)((x && hgt[y][x - 1] == 0) ||
+                    (x + 1 < W && hgt[y][x + 1] == 0) ||
+                    (y && hgt[y - 1][x] == 0) ||
+                    (y + 1 < H && hgt[y + 1][x] == 0));
+          t = eye_ground_decor(h, r, shore);
+        }
+        if (t != 255) eo_add((s32)x * 256 + 40 + (r & 0x7F) + (r >> 3 & 15), (s32)y * 256 + 60 + ((r * 7) & 0x7F), 5, t, 0, ux, uy, cs, sn);
+      }
+    }
+  }
+}
 static void eye_render(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob,
                        u8 chase, s32 px, s32 py, u8 pilot_fa, u8 moving) {
   s32 cs = SINT[(fa + 64) & 255], sn = SINT[fa];
-  u8 i, j, x0, y0, x1, y1, x, y;
+  u8 i, j;
   u8 vx = (u8)(px >> 8), vy = (u8)(py >> 8);
   eon = 0; ehas_f = 0; ehas_e = 0;
   if (chase && vi < MAXA && ant[vi].alive) {
@@ -2112,7 +2175,7 @@ static void eye_render(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob,
     eo_add(px, py, 0, 0, (u8)(view | (moving << 2) | (ant[vi].carry << 3) |
            (((frc >> 3) & 1) << 4)), ux, uy, cs, sn);
   }
-  { u16 bd = 999, be = 999;
+  { u16 be = 999;
     for (i = 0; i < MAXA; i++) if (ant[i].alive && i != vi) {
       Ant *a = &ant[i]; s32 rx = (s32)a->ox * 256 + ((s32)a->x - a->ox) * 32 * a->age + 128, ry = (s32)a->oy * 256 + ((s32)a->y - a->oy) * 32 * a->age + 128;
       s16 hx = (s16)(a->x - a->ox), hy = (s16)(a->y - a->oy); u8 mv = a->age < 8 && (hx || hy), view;
@@ -2129,40 +2192,7 @@ static void eye_render(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob,
       eo_add((s32)nestx[i] * 256 + 128, (s32)nesty[i] * 256 + 200, 3, i, 0, ux, uy, cs, sn);
       if (qhp[i]) eo_add((s32)nestx[i] * 256 + 128, (s32)nesty[i] * 256 + 60, 2, i, 0, ux, uy, cs, sn);
     }
-    x0 = vx > 10 ? vx - 10 : 0; y0 = vy > 10 ? vy - 10 : 0;
-    x1 = (u8)(vx + 10 < W ? vx + 10 : W - 1); y1 = (u8)(vy + 10 < H ? vy + 10 : H - 1);
-    // Prioritize *playable* landmarks. With the fixed 80-object pool, early decorations
-    // previously crowded out later food pickups. Collect all visible food first.
-    for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) {
-      if (!hgt[y][x] || is_nest(x, y) || !food[y][x]) continue;
-      eo_add((s32)x * 256 + 128, (s32)y * 256 + 128, 4, 0, 0, ux, uy, cs, sn);
-      { u16 dd = (u16)(dist(x, vx) + dist(y, vy));
-        if (dd < bd) { bd = dd; efx = x; efy = y; ehas_f = 1; } }
-    }
-    // Sparse, deterministic scenery: keep the paths readable and avoid OAM clutter.
-    for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) {
-      u8 h = hgt[y][x], r, t = 255;
-      if (!h || is_nest(x, y) || food[y][x]) continue;
-      // Level of detail for background only. Near scenery remains full;
-      // far decorations are thinned deterministically to preserve food,
-      // nest and ant visibility and avoid needless projection/OAM costs.
-      if (!eye_decor_visible((u8)(dist(x, vx) + dist(y, vy)),
-                             (u8)(x ^ (y << 1)))) continue;
-      r = ehash(x, y);
-      // Shore reeds only proliferate beside ACTUAL water. Other
-      // landmarks remain sparse and tied to their terrain class.
-      // Only potential reeds need four neighboring height checks.
-      {
-        u8 shore = 0;
-        if (h == 1 && r > 210)
-          shore = (u8)((x && hgt[y][x - 1] == 0) ||
-                  (x + 1 < W && hgt[y][x + 1] == 0) ||
-                  (y && hgt[y - 1][x] == 0) ||
-                  (y + 1 < H && hgt[y + 1][x] == 0));
-        t = eye_ground_decor(h, r, shore);
-      }
-      if (t != 255) eo_add((s32)x * 256 + 40 + (r & 0x7F) + (r >> 3 & 15), (s32)y * 256 + 60 + ((r * 7) & 0x7F), 5, t, 0, ux, uy, cs, sn);
-    }
+    eye_scan_cells(vx, vy, ux, uy, cs, sn);
   }
   hide_all();
   for (i = 0; i < 16; i++) {                          // the 32 shared matrices: 16 sizes, normal and mirrored
@@ -2178,7 +2208,7 @@ static void eye_render(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob,
     if (vi < MAXA && ant[vi].alive && ant[vi].carry) { oam[8] = (u16)((86 + bob) & 0xFF); oam[9] = (u16)((104 & 0x1FF) | (2 << 14)); oam[10] = (u16)((BIGT + 48) | (6 << 12)); }
     eslot = 3; }
   for (j = 0; j < eon && eslot < 128u; j++) {
-    EObj *o = &eo[eord[j]]; s32 d = o->d, sc = 251658 / d, xx = 120 + 192 * (s32)o->sd / d, yg = eye_ground_screen_y(d, chase); u8 m; u16 tile; u8 pal = 6;
+    EObj *o = &eo[eord[j]]; s32 d = o->d, sc = eye_div(251658, d), xx = 120 + eye_div(192 * (s32)o->sd, d), yg = chase ? 42 + eye_div(32256, d) : 64 + eye_div(8064, d); u8 m; u16 tile; u8 pal = 6;
     u8 hl = (u8)(d >= 11 * 256 ? 2 : d >= 7 * 256 ? 1 : 0);   // distance haze step
     if (yg > 127) yg = 127;
     switch (o->kind) {
