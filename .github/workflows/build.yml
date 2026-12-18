@@ -20,6 +20,12 @@ jobs:
           path: |
             build/empire-ants.gba
             build/empire-ants.elf
+      - name: Report IWRAM headroom below the stack
+        run: |
+          end=$(/opt/devkitpro/devkitARM/bin/arm-none-eabi-nm build/empire-ants.elf | awk '$3=="__bss_end"{print $1}')
+          free=$((0x03007E00 - 0x$end))
+          echo "__bss_end=0x$end, $free bytes free below the 0x03007E00 stack top"
+          test "$free" -ge 1024
 
   chase-logic:
     name: DUAL VIEW host logic regression
@@ -82,6 +88,12 @@ jobs:
           python3 -u tools/test_eye_orbit_rom.py build/empire-ants.gba build/empire-ants.elf "$CORE" build/link-smoke/eye-orbit 2>build/link-smoke/eye-orbit-serial.log
           python3 -u tools/test_eye_missions.py build/empire-ants.gba "$CORE" --out build/link-smoke/eye-missions 2>build/link-smoke/eye-missions-serial.log
           python3 -u tools/test_eye_terrain.py build/empire-ants.gba "$CORE" --elf build/empire-ants.elf --out build/link-smoke/eye-terrain 2>build/link-smoke/eye-terrain-serial.log
+      - name: Show Python errors from the emulator logs
+        if: failure()
+        run: |
+          for f in build/link-smoke/*-serial.log; do
+            echo "== $f"; grep -av '^GBA' "$f" | tail -n 25
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
