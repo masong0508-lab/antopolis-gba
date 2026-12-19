@@ -155,3 +155,38 @@ https://github.com/masong0508-lab/antopolis-gba/actions/runs/44859806374.
 quality, long-session desync, unplug/replug recovery, and every alternate
 GBA multiplayer game mode. The automated first-person test exercises the
 entry, input and exit path, not every co-op mechanic or win condition.
+
+## BIP9: 2 Players map browser
+
+From the title choose **2 Players**, highlight **MAP**, and tap Left/Right
+for one map or hold either button to scroll. The map browser shows the
+position out of 11, map name, and a short terrain hint. It skips MY MAP
+(which is still in single-player), and hand-made maps show their fixed
+dimensions in place of an ineffective size choice. Holding Left/Right
+does not cycle different games, scenarios, or generated-world sizes.
+
+In **CO-OP EMPIRE** and **CO-OP CITY**, Left/Right on the free map row
+actually picks a map. Press **A** on that row to browse chapters or
+scenarios instead; press **A** again to return to your previously
+selected free map. The chapter/scenario still picks its assigned map.
+
+With **LINK CABLE** selected, both players press **START**. The cable
+host's (P1) map and settings apply to both systems for that match; returning
+to the lobby restores each player's own choices. The link packet layout,
+protocol revision and battery-save format are unchanged.
+
+Native test (run after building with the ARM GBA toolchain):
+```sh
+python3 tools/test_mp_map_lobby_rom.py build/empire-ants.gba \
+  /path/to/mgba-splitscreen-libretro.so build/lobby-proof \
+  --elf build/empire-ants.elf
+```
+The test reads real emulator pixels and, with the matching ELF, reads the
+authored map ID and nest positions from live emulator state. It drives both
+GBAs from the main title, checks different selections before connection,
+confirms both entire 32×32 Spiral terrain grids after joining, and pilots and
+leaves the linked ANT EYE before quitting back to the two local selections.
+This is emulator evidence, not physical link-cable or timing verification.
+
+While browsing multiplayer, the selected map is also remembered separately
+from the NEW GAME catalog until the GBA is reset.

@@ -547,22 +547,33 @@ static void mp_run(u8 how) {                        // how: 1 same GBA, 2 link c
 }
 
 // ---------- the 2 PLAYERS screen ----------
+static u8 mp_map_row(void) {                       // chapters/scenarios supply their own map
+  return (u8)((mp_kind != 1 && mp_kind != 2) || mp_sub == 255);
+}
 static void mp_draw(void) {
-  u8 i, y; const char *w;
+  u8 i, y, browse = mp_map_row();
+  const HandMap *hm = browse ? hand_of(mapt) : 0;
   ov_fill(1, 3, 0, 19); ui_full(); big(0, "2 PLAYERS"); pm_rule(2);
   for (i = 0; i < 7; i++) { y = (u8)(3 + i * 2); if (i == mp_sel) BGMAP1[y * 32 + 1] = (u16)((ORN + 5) | (9 << 12)); }
   ps(3, 3, "GAME", mp_sel == 0 ? 9 : 3); ps(12, 3, "<", 10); ps(14, 3, MPK[mp_kind], !mp_how && mp_locked(mp_kind) ? 15 : 9); ps(29, 3, ">", 10);
   ps(3, 5, "PLAY ON", mp_sel == 1 ? 9 : 3); ps(12, 5, "<", 10); ps(14, 5, mp_how ? "LINK CABLE" : "SAME GBA", 9); ps(29, 5, ">", 10);
-  // what to play
-  ps(3, 7, mp_kind == 0 || mp_kind == 3 || mp_sub == 255 ? "MAP" : mp_kind == 1 ? "STORY" : "SCENARIO", mp_sel == 2 ? 9 : 3); ps(12, 7, "<", 10); ps(29, 7, ">", 10);
-  if (mp_kind == 1) { if (mp_sub == 255) ps(14, 7, "FREE PLAY", 9); else { ps(14, 7, "CHAPTER", 9); pc(22, 7, (char)('1' + mp_sub), 9); } }
-  else if (mp_kind == 2) { if (mp_sub == 255) ps(14, 7, "FREE CITY", 9); else { ps(14, 7, "NUMBER", 9); pn(21, 7, (u8)(mp_sub + 1), 9); } }
-  if (mp_kind == 0 || mp_kind == 3 || mp_sub == 255) { w = mname(mapt); if (mp_kind == 1 || mp_kind == 2) ps(14, 8, w, 10); else ps(14, 7, w, 9); }
-  else ps(14, 8, mp_kind == 1 ? CH[mp_sub].name : SC[mp_sub].name, 10);
+  ps(3, 7, browse ? "MAP" : mp_kind == 1 ? "STORY" : "SCENARIO", mp_sel == 2 ? 9 : 3); ps(12, 7, "<", 10); ps(29, 7, ">", 10);
+  if (browse) {
+    // MY MAP is the final entry in the single-player catalog and is not sent over link.
+    pn(7, 7, (u8)(map_pos(mapt) + 1u), 10); pc(9, 7, '/', 10); pn(10, 7, MAPN - 1, 10);
+    ps(14, 7, mname(mapt), 9); ps(3, 8, mdesc(mapt), 10);
+  } else {
+    if (mp_kind == 1) { ps(14, 7, "CHAPTER", 9); pc(22, 7, (char)('1' + mp_sub), 9); }
+    else { ps(14, 7, "NUMBER", 9); pn(21, 7, (u8)(mp_sub + 1), 9); }
+    ps(3, 8, mp_kind == 1 ? CH[mp_sub].name : SC[mp_sub].name, 10);
+  }
   ps(3, 9, "SIZE", mp_sel == 3 ? 9 : 3);
-  if (mp_kind == 0 || mp_kind == 3 || mp_sub == 255) { static const char *const SZN[4] = {"SMALL", "MEDIUM", "LARGE", "HUGE"};
-    ps(12, 9, "<", 10); ps(14, 9, SZN[mp_size], 9); pn(21, 9, MPSZ[mp_size], 10); ps(29, 9, ">", 10); }
-  else ps(14, 9, "SET BY THE GAME", 15);
+  if (hm) {
+    pn(14, 9, hm->w, 15); pc(16, 9, 'X', 15); pn(17, 9, hm->h, 15); ps(20, 9, "FIXED", 15);
+  } else if (browse) {
+    static const char *const SZN[4] = {"SMALL", "MEDIUM", "LARGE", "HUGE"};
+    ps(12, 9, "<", 10); ps(14, 9, SZN[mp_size], 9); pn(21, 9, MPSZ[mp_size], 10); ps(29, 9, ">", 10);
+  } else ps(14, 9, "SET BY THE GAME", 15);
   ps(3, 11, mp_kind == 2 ? "MONEY" : "RIVALS", mp_sel == 4 ? 9 : 3);
   if (mp_kind == 0) ps(14, 11, "EACH OTHER!", 15);
   else if (mp_kind == 5) ps(14, 11, "GUIDE THE SCOUT", 13);
@@ -577,17 +588,24 @@ static void mp_draw(void) {
     const char *d = lk ? (mp_kind == 1 ? "WIN A GAME TO OPEN EMPIRE" : "WIN ALL 10 CITY SCENARIOS") : MPD[mp_kind];
     ps(3, 15, lk ? "LOCKED" : "START!", mp_sel == 6 ? 9 : lk ? 15 : 13);
     ps((u8)(15 - (blen2(d) + 1) / 2), 17, d, lk ? 8 : 2); }
+  if (mp_how) ps(1, 16, "BOTH PRESS START: P1 PICKS", 10);
+  if (mp_kind == 1 || mp_kind == 2)
+    ps(1, 18, browse ? (mp_kind == 1 ? "\1 ON MAP: STORY" : "\1 ON MAP: SCENARIOS") : "\1 ON ROW: FREE MAPS", 10);
   if (mp_kind == 4 && mp_how) ps(1, 18, "LINK CO-OP: SEL+START = 3D", 10);
   if (mp_kind == 5) ps(1, 18, "LINK: GUIDE MAP / SCOUT EYE", 10);
-  ps(1, 19, "< > CHANGE  \1 GO  \2 BACK", 10);
+  ps(1, 19, "< > CHANGE  START GO  \2 BACK", 10);
 }
 static void mp_menu(void) {
+  static u8 lobby_map = 255;                       // remember this catalog separately from NEW GAME
   u16 k, p, prev = raw_keys();
+  u8 repeat = 0, solo_map = mapt;
   hide_all(); oam_flush(); DISPCNT = 0x80;
+  if (lobby_map < MAPN) mapt = lobby_map;
   if (mapt == MMY) mapt = 0;
   mp_draw(); DISPCNT = 0x1B40; BLDY = 0;
   for (;;) {
     vsync(); k = raw_keys(); p = k & ~prev; prev = k;
+    p |= ng_map_repeat(k, p, (u8)(mp_sel == 2 && mp_map_row()), &repeat);
     if (!p) continue;
     if (p & J_B) break;
     if (p & J_UP) { mp_sel = (u8)(mp_sel ? mp_sel - 1 : 6); sfx_food(); }
@@ -598,26 +616,40 @@ static void mp_menu(void) {
       case 0: { u8 j = 0; while (j < 6 && MPORD[j] != mp_kind) j++; mp_kind = MPORD[(j + 6 + d) % 6]; mp_sub = 255; if (mp_kind == 5) mp_how = 1; } break;
       case 1: if (mp_kind != 5) mp_how ^= 1; else sfx_deny(); break;
       case 2:
-        if (mp_kind == 1) { u8 top = (u8)(SRAM[63] < NCH ? SRAM[63] : NCH - 1); mp_sub = (u8)(mp_sub == 255 ? (d > 0 ? 0 : top) : (mp_sub + d > top || (s8)(mp_sub + d) < 0) ? 255 : mp_sub + d); }
+        if (mp_map_row()) { do mapt = map_step(mapt, d); while (mapt == MMY); }
+        else if (mp_kind == 1) { u8 top = (u8)(SRAM[63] < NCH ? SRAM[63] : NCH - 1); mp_sub = (u8)(mp_sub == 255 ? (d > 0 ? 0 : top) : (mp_sub + d > top || (s8)(mp_sub + d) < 0) ? 255 : mp_sub + d); }
         else if (mp_kind == 2) { mp_sub = (u8)(mp_sub == 255 ? (d > 0 ? 0 : NSCEN - 1) : (mp_sub + d >= NSCEN || (s8)(mp_sub + d) < 0) ? 255 : mp_sub + d); }
-        else { do mapt = map_step(mapt, (s8)d); while (mapt == MMY); }
         break;
-      case 3: mp_size = (u8)((mp_size + 4 + d) & 3); break;
+      case 3: if (mp_map_row() && !hand_of(mapt)) mp_size = (u8)((mp_size + 4 + d) & 3); break;
       case 4: if (mp_kind == 2) cmoney = (u8)((cmoney + 4 + d) & 3); else if (mp_kind && mp_kind != 4 && mp_kind != 5) mp_riv = (u8)(mp_riv + d < 1 ? 3 : mp_riv + d > 3 ? 1 : mp_riv + d); break;
       case 5: if (!mp_how) mp_tlen = (u8)((mp_tlen + 4 + d) & 3); break;
       }
       sfx_food();
     }
     if ((p & J_START) || ((p & J_A) && mp_sel == 6)) {
+      // A guest borrows the host's choices for this round, not for the next lobby.
+      const u8 local_map = mapt, local_kind = mp_kind, local_sub = mp_sub, local_riv = mp_riv;
+      const u8 local_diff = diff, local_pzw = pzw, local_w = tw, local_h = th;
+      const u8 local_money = cmoney, local_disasters = cdis_on;
       if (!mp_how && mp_locked(mp_kind)) { sfx_deny(); continue; }   // (on a link cable the host's unlocks decide)
       sfx_mana();
       mp_run((u8)(mp_how ? 2 : 1));
+      mapt = local_map; mp_kind = local_kind; mp_sub = local_sub; mp_riv = local_riv;
+      diff = local_diff; pzw = local_pzw; tw = local_w; th = local_h;
+      cmoney = local_money; cdis_on = local_disasters;
+      repeat = 0;
       vram_reload(); hide_all(); oam_flush(); DISPCNT = 0x80;
       prev = raw_keys();
       mp_draw(); DISPCNT = 0x1B40; BLDY = 0;
       continue;
     }
+    if ((p & J_A) && mp_sel == 2 && (mp_kind == 1 || mp_kind == 2)) {
+      mp_sub = (u8)(mp_sub == 255 ? 0 : 255);
+      repeat = 0; sfx_food();
+    }
     mp_draw();
   }
+  lobby_map = mapt;
+  mapt = solo_map;
   while (raw_keys()) vsync();
 }
