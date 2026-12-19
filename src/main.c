@@ -1613,6 +1613,7 @@ static void ng_text(void) {                        // the settings on the left (
   ps(3, 4, "LEVEL", tsel == 0 ? 9 : 3); if (wins[diff]) { pn(10, 4, wins[diff], 13); ps(13, 4, "WON", 10); }
   ps(3, 5, "<", 10); ps((u8)(9 - blen2(DNAME[diff]) / 2), 5, DNAME[diff], 9); ps(14, 5, ">", 10);
   ps(3, 7, "MAP", tsel == 1 ? 9 : 3);
+  pn(10, 7, (u8)(map_pos(mapt) + 1u), 10); pc(12, 7, 47, 10); pn(13, 7, MAPN, 10);
   ps(2, 8, "<", 10); ps((u8)(9 - blen2(mname(mapt)) / 2), 8, mname(mapt), 9); ps(15, 8, ">", 10);
   ps(3, 10, "WIDE", tsel == 2 ? 9 : 3); ps(3, 11, "TALL", tsel == 3 ? 9 : 3);
   if (hand) { pn(10, 10, hm->w, 15); pn(10, 11, hm->h, 15); ps(13, 10, "SET", 15); }
@@ -1629,13 +1630,22 @@ static void ng_draw(void) {
   ps(1, 19, "\1 GO \2 BACK L GUIDE R WILD", 10);
   ng_text(); ng_preview();
 }
+// Hold a single direction on the MAP row to scroll the catalog, without
+// repeating across difficulty/size rows or re-digging intermediate previews.
+static u16 ng_map_repeat(u16 held, u16 pressed, u8 row, u8 *delay) {
+  if (row != 1 || (held != J_LEFT && held != J_RIGHT)) { *delay = 0; return 0; }
+  if (pressed & held) { *delay = 18; return 0; }
+  if (*delay && !--*delay) { *delay = 5; return held; }
+  return 0;
+}
 static u8 newgame_menu(void) {                     // 0 = back, 1 = play, 2 = open the editor (to make MY MAP first)
-  u16 k, p, prev = joy(), fr = 0; u8 dirty = 0;
+  u16 k, p, prev = joy(), fr = 0; u8 dirty = 0, map_repeat = 0;
   hide_all(); oam_flush();
   if (tsel > 6) tsel = 6;
   snap_take(); ng_draw();
   for (;;) {
     vsync(); fr++; k = joy(); p = k & ~prev; prev = k;
+    p |= ng_map_repeat(k, p, tsel, &map_repeat);
     if (!p) { if (dirty && ++dirty > 30) { dirty = 0; ng_preview(); } continue; }   // re-dig the picture once you stop pressing
     if (p & J_B) { sfx_food(); return 0; }
     if (p & (J_L | J_R)) {
