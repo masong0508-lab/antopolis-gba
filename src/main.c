@@ -15,7 +15,7 @@
 #include "editor_nest.h" // keep both queen starts distinct after Map Maker resizes
 #include "map_maker.h"   // Map Maker: fill, raise/lower, mirror painting, UNDO / REDO history
 #include "eye_cull.h"    // ANT EYE: skip scenery cells that cannot be on screen before any work on them
-#include "eye_recip.h"   // ANT EYE: exact table divisions by sprite depth (no slow library divide)
+#include "eye_recip.h"   // ANT EYE: one divide per sprite, three exact multiplies
 #include "practice_queen.h" // protect the last queen heart at the actual hit site
 #include "newgame_presets.h" // quick guided/wild starts; existing game rules only
 #include "colony_foraging.h" // adjacent berries outrank empty trails
@@ -2224,7 +2224,7 @@ static void eye_render(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob,
     if (vi < MAXA && ant[vi].alive && ant[vi].carry) { oam[8] = (u16)((86 + bob) & 0xFF); oam[9] = (u16)((104 & 0x1FF) | (2 << 14)); oam[10] = (u16)((BIGT + 48) | (6 << 12)); }
     eslot = 3; }
   for (j = 0; j < eon && eslot < 128u; j++) {
-    EObj *o = &eo[eord[j]]; s32 d = o->d, sc = eye_div(251658, d), xx = 120 + eye_div(192 * (s32)o->sd, d), yg = chase ? 42 + eye_div(32256, d) : 64 + eye_div(8064, d); u8 m; u16 tile; u8 pal = 6;
+    EObj *o = &eo[eord[j]]; s32 d = o->d; u32 rc = eye_rcp(d); s32 sc = eye_div_r(251658, d, rc), xx = 120 + eye_div_r(192 * (s32)o->sd, d, rc), yg = chase ? 42 + eye_div_r(32256, d, rc) : 64 + eye_div_r(8064, d, rc); u8 m; u16 tile; u8 pal = 6;
     u8 hl = (u8)(d >= 11 * 256 ? 2 : d >= 7 * 256 ? 1 : 0);   // distance haze step
     if (yg > 127) yg = 127;
     switch (o->kind) {

@@ -1,4 +1,4 @@
-/* eye_div must equal C division for every depth ANT EYE can produce and
+/* eye_div (one library divide, then exact multiplies) must equal C division for every depth ANT EYE can produce and
    every numerator it divides: 251658 (scale), 192 * side, and the two
    ground-line constants of eye_ground_screen_y, plus a wide random sweep. */
 #include <stdio.h>
