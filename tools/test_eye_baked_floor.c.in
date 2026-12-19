@@ -7,6 +7,8 @@
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef int16_t s16;
+typedef uint32_t u32;
+#define IWRAMF
 #define MAP_SIDE 64
 static u8 W = 96, H = 96, hgt[96][96], nestx[2], nesty[2];
 static u8 dist(u8 a, u8 b) { return a > b ? a - b : b - a; }

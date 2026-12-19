@@ -447,14 +447,18 @@ def run(rom, elf, core, out, limit):
     # can legitimately miss every random storm in a single session.
     # Each attempt has an 8,192-frame observation budget. Finishing its
     # final disaster can require up to eight additional settlement frames.
-    # --frames bounds total observation (32,000 by default), with the same
+    # --frames bounds total observation (98,304 by default), with the same
     # at-most-eight-frame allowance for the final event's settlement.
-    schedules = (43, 0, 89, 197)
+    # Twelve schedules: the seed comes from title timing, so any code change
+    # moves it, and four schedules missed every pilot flood in some builds.
+    # An attempt takes about 13 seconds in CI, and later ones run only
+    # while pilot-flood coverage is still missing.
+    schedules = (43, 0, 89, 197, 17, 131, 263, 311, 61, 223, 7, 151)
     assert limit > 0, "--frames must be positive"
     out.mkdir(parents=True, exist_ok=True)
     report = {"passed": False, "frames": 0, "weather_frames": 0, "checks": [],
               "terrain_events": [], "pilot_floods": [], "floor_failures": [], "attempts": [],
-              "scope": "Up to four recorded ordinary-input sessions; only missing pilot-flood coverage allows retry",
+              "scope": "Up to twelve recorded ordinary-input sessions; only missing pilot-flood coverage allows retry",
               "frame_scope": "checks/events use local attempt frames; top-level frames sums all attempts"}
     remaining = limit
     selected = None
@@ -515,7 +519,7 @@ def main():
     parser.add_argument("core", type=pathlib.Path)
     parser.add_argument("--elf", type=pathlib.Path)
     parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path("build/eye-terrain"))
-    parser.add_argument("--frames", type=int, default=32000,
+    parser.add_argument("--frames", type=int, default=98304,
                         help="total weather observation budget, plus at most eight final-settlement frames")
     args = parser.parse_args()
     run(args.rom.resolve(), (args.elf or args.rom.with_suffix(".elf")).resolve(),
