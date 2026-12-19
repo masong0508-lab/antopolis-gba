@@ -54,7 +54,7 @@ def record(item):
 
 
 class EditorEmulator:
-    def __init__(self, rom_path, core_path, out):
+    def __init__(self, rom_path, core_path, out, guest_rom=None):
         self.out = out
         out.mkdir(parents=True, exist_ok=True)
         rom = rom_path.read_bytes()
@@ -126,11 +126,14 @@ class EditorEmulator:
         self.lib.retro_get_memory_data.restype = C.c_void_p
         self.lib.retro_get_memory_size.argtypes = [C.c_uint]
         self.lib.retro_get_memory_size.restype = C.c_size_t
-        self.cartridge = C.create_string_buffer(rom)
-        self.rom_name = str(rom_path).encode()
+        roms = (rom, guest_rom.read_bytes() if guest_rom else rom)
+        if roms[1][0xAC:0xB0] != b"EANT":
+            raise RuntimeError("wrong guest GBA cartridge: expected EANT")
+        self.cartridges = tuple(C.create_string_buffer(item) for item in roms)
+        self.rom_names = (str(rom_path).encode(), str(guest_rom or rom_path).encode())
         games = (GameInfo * 2)(*[
-            GameInfo(self.rom_name, C.cast(self.cartridge, C.c_void_p), len(rom), None)
-            for _ in range(2)
+            GameInfo(name, C.cast(buf, C.c_void_p), len(data), None)
+            for name, buf, data in zip(self.rom_names, self.cartridges, roms)
         ])
         if not self.lib.retro_load_game_special(RETRO_GAME_TYPE_GBA_LINK_2P, games, 2):
             raise RuntimeError("mGBA rejected the two-cartridge subsystem")

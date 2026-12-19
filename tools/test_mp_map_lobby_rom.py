@@ -2,6 +2,7 @@
 """Exercise real 2 Players menus, same-ROM Serial I/O and exact authored terrain.
 
 Requires the mGBA Splitscreen libretro core; no cheats or memory writes.
+Use --guest-rom for a mixed revision link pairing, and omit --elf.
 """
 import ctypes as C
 from pathlib import Path
@@ -17,9 +18,12 @@ p = argparse.ArgumentParser(description="Native dual-mGBA lobby and authored-map
 for key in ("rom", "core", "out"):
     p.add_argument(key, type=Path)
 p.add_argument("--elf", type=Path, help="Optional matching ELF for additional live-state assertions")
+p.add_argument("--guest-rom", type=Path, help="Optional separate cartridge for port 2")
 a = p.parse_args()
+if a.elf and a.guest_rom:
+    p.error("--elf symbols assume both cartridges are from the same build")
 a.out.mkdir(parents=True, exist_ok=True)
-e = EditorEmulator(a.rom.resolve(), a.core.resolve(), a.out.resolve())
+e = EditorEmulator(a.rom.resolve(), a.core.resolve(), a.out.resolve(), a.guest_rom.resolve() if a.guest_rom else None)
 l=e.lib
 l.retro_serialize_size.restype=C.c_size_t
 l.retro_serialize.argtypes=[C.c_void_p,C.c_size_t]

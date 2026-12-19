@@ -1520,6 +1520,7 @@ static u8 tsel;                                    // NEW GAME rows: 0 LEVEL, 1 
 #define ICNT_T 96                                  // OBJ tiles of the home screen icons: book 96, map 112, trophy 128, gear 144
 // ---------- MAP PICTURE: the whole world drawn into 12 x 12 BG tiles (96 x 96 pixels), palette bank 6 ----------
 // Used by the NEW GAME preview and the pause menu's MAP. Scale: 1, 2 or 3 pixels per cell so the map fills the box.
+#include "scout_map_axis.h"
 #define MAPT 832                                   // BG tiles 832..975
 static u8 mv_m, mv_ox, mv_oy;                      // the longer side in cells (it fills 96 pixels), image offset in the box
 static void mv_pal(void) {
@@ -1537,21 +1538,20 @@ static u8 mv_cell(u8 cx2, u8 cy2) {                // the colour of one world ce
   return (u8)(h == 0 ? 2 : h == 1 ? 3 : h == 2 ? 4 : 5);
 }
 static void map_img(u8 col0, u8 row0, u8 objs) {  // draw it, with the tiles placed on BG1 at (col0, row0)
-  u8 tx, ty, y, x, i; u32 w; u16 m = (u16)(W > H ? W : H);
-  mv_m = (u8)m;
-  mv_ox = (u8)((96 - W * 96 / m) / 2); mv_oy = (u8)((96 - H * 96 / m) / 2);
+  u8 tx, ty, y, x, i, xs[96], ys[96]; u32 w;
+  mv_m = (u8)(W > H ? W : H);
+  mv_ox = (u8)scout_map_axis(xs, W, mv_m);
+  mv_oy = (u8)scout_map_axis(ys, H, mv_m);
   mv_pal();
-  for (ty = 0; ty < 12; ty++) {                    // one pixel row at a time: work out its 96 colours once, then pack 12 tiles
+  for (ty = 0; ty < 12; ty++) {                    // fill tile rows directly from cached projected cell coordinates
     for (y = 0; y < 8; y++) {
-      static u8 row[96]; u8 py = (u8)(ty * 8 + y); s16 wy = (s16)py - mv_oy;
-      u8 cyy = (u8)(wy * mv_m / 96), in_y = (u8)(wy >= 0 && cyy < H && wy < 96 - 2 * mv_oy), x2;
-      for (x2 = 0; x2 < 96; x2++) {
-        s16 wx2 = (s16)x2 - mv_ox;
-        u8 cxx = (u8)(wx2 * mv_m / 96);
-        row[x2] = (u8)(in_y && wx2 >= 0 && wx2 < 96 - 2 * mv_ox && cxx < W ? mv_cell(cxx, cyy) : 0);
-      }
+      u8 cyy = ys[ty * 8 + y];
       for (tx = 0; tx < 12; tx++) {
-        w = 0; for (x = 0; x < 8; x++) w |= (u32)row[tx * 8 + x] << (4 * x);
+        w = 0;
+        if (cyy != 255) for (x = 0; x < 8; x++) {
+          u8 cxx = xs[tx * 8 + x];
+          if (cxx != 255) w |= (u32)mv_cell(cxx, cyy) << (4 * x);
+        }
         TILE32[(MAPT + ty * 12 + tx) * 8 + y] = w;
       }
     }
@@ -1567,31 +1567,53 @@ static void map_img(u8 col0, u8 row0, u8 objs) {  // draw it, with the tiles pla
 static u32 snap_rs, snap_mst[10]; static u8 snap_mpi;
 static void snap_take(void) { u8 i; snap_rs = rs; for (i = 0; i < 10; i++) snap_mst[i] = mst[i]; snap_mpi = mpi; }
 static void snap_put(void) { u8 i; rs = snap_rs; for (i = 0; i < 10; i++) mst[i] = snap_mst[i]; mpi = snap_mpi; }
-static void map_view(void) {                       // pause menu > MAP: the whole world; move the box, A jumps there
-  u16 k, p, prev = joy(), fr = 0; u8 mx = cx, my = cy, rep = 0;
-  hide_all(); oam_flush();
+static void mv_locator(u8 x, u8 y) {
+  static const char *const labels[] = {"WATER", "SAND", "GRASS", "HILL"};
+  u8 i, team;
+  int sx = 9 * 8 + mv_ox + (x * 2 + 1) * 48 / mv_m - 8;
+  int sy = 2 * 8 + mv_oy + (y * 2 + 1) * 48 / mv_m - 8;
+  const char *label = labels[hgt[y][x]];
+  if (food[y][x] && hgt[y][x]) label = "FOOD PATCH";
+  for (team = 0; team < 2; team++)
+    if (x == nestx[team] && y == nesty[team]) label = team ? "RED NEST" : "HOME NEST";
+  for (i = 1; i < 29; i++) BGMAP1[15 * 32 + i] = 0;
+  ps(1, 15, "CELL", 10); pz(6, 15, (u8)(x + 1), 9); pc(8, 15, '/', 10); pz(9, 15, (u8)(y + 1), 9);
+  ps(15, 15, label, 3);
+  spr(0, sx, sy, 20, 2, 0, 0); oam[1] |= 0x4000;
+  oam_flush();
+}
+static void map_view(void) {                       // pause menu > MAP: inspect without moving the real cursor until A
+  u16 k, p, prev = joy(), fr = 0;
+  u8 mx = cx, my = cy, rep = 0;
+  hide_all(); vsync(); oam_flush();
   ov_fill(0, 0, 0, 19); ui_full();
   ps(1, 0, "THE WHOLE MAP", 9);
   map_img(9, 2, 1);
-  ps(1, 15, "\1 GO THERE  \2 BACK", 10);
+  ps(1, 16, "L HOME  R RED  SEL ORIGIN", 10);
   ps(1, 17, "BLACK: YOUR ANTS  RED: FOES", 3); ps(1, 18, "YELLOW: FOOD  WHITE: HOME", 3);
+  ps(1, 19, "\1 GO THERE  \2 BACK", 10);
+  vsync(); mv_locator(mx, my);
   for (;;) {
+    u8 oldx = mx, oldy = my;
     vsync(); fr++; k = joy(); p = k & ~prev; prev = k;
     if (k & (J_UP | J_DOWN | J_LEFT | J_RIGHT)) {
       if (rep < 13u) ++rep;
       if (rep > 12u && (fr & 1)) p |= k & (J_UP | J_DOWN | J_LEFT | J_RIGHT);
     } else rep = 0;
-    if (p & J_LEFT && mx) mx--; if (p & J_RIGHT && mx < W - 1) mx++;
-    if (p & J_UP && my) my--; if (p & J_DOWN && my < H - 1) my++;
-    if (p & J_B) break;
-    if (p & J_A) { cx = mx; cy = my; follow(); sfx_spawn(); break; }
-    {
-      int sx = 9 * 8 + mv_ox + (mx * 2 + 1) * 48 / mv_m - 8, sy = 2 * 8 + mv_oy + (my * 2 + 1) * 48 / mv_m - 8;
-      if (fr & 8) { spr(0, sx, sy, 20, 2, 0, 0); oam[1] |= 0x4000; } else spr_hide(0);   // the cursor box
-      oam_flush();
+    if (p & (J_B | J_START)) break;
+    if (p & J_L) { mx = nestx[0]; my = nesty[0]; }
+    else if (p & J_R) { mx = nestx[1]; my = nesty[1]; }
+    else if (p & J_SEL) { mx = cx; my = cy; }
+    else {
+      if (p & J_LEFT && mx) mx--;
+      if (p & J_RIGHT && mx < W - 1) mx++;
+      if (p & J_UP && my) my--;
+      if (p & J_DOWN && my < H - 1) my++;
     }
+    if (p & J_A) { cx = mx; cy = my; follow(); sfx_spawn(); break; }
+    if (mx != oldx || my != oldy) mv_locator(mx, my);
   }
-  hide_all(); oam_flush();
+  hide_all(); vsync(); oam_flush();
   while (joy()) vsync();
 }
 // ---------- NEW GAME: pick the level, the map, its size and sandbox, then go ----------
