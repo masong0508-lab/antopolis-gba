@@ -54,6 +54,7 @@ test: check-eye-floor-bake
 	./build/test_practice_queen
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_newgame_presets.c -o build/test_newgame_presets
 	./build/test_newgame_presets
+	python3 tools/test_hand_maps.py
 	python3 tools/test_newgame_preset_wiring.py
 	python3 tools/test_practice_queen_integration.py
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic tools/test_mission_catalog.c -o build/test_mission_catalog

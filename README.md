@@ -1,3 +1,23 @@
+## Round 7: three new hand-made maps (GBA, December 2026)
+
+- **HOURGLASS** (meet in the middle): two big lakes squeeze the land into a
+  narrow grass waist, and most berries grow right in that waist.
+- **THE SPIRAL** (climb to the red queen): the red nest sits on a hill in
+  the middle, ringed by cliffs. Grass ramps on the west, north, east and
+  south sides wind up to her.
+- **POND HOP** (stepping stones to the red): your shores face each other
+  across a pond, joined by a chain of little berry islands on sand
+  causeways. One lonely island needs a land fill to reach.
+
+The maps follow TWIN ISLES and THE MAZE in the NEW GAME map list (also in
+ANT CITY setup and 2 PLAYER). Old map numbers do not move: INFINITE is
+still 7 and MY MAP 8, so missions and presets are unchanged; the new maps
+are numbers 9 to 11. `tools/test_hand_maps.py` checks every hand map for
+one nest each, a walkable route between them (one height step at a time,
+no water, like the in-game path search) and at least three reachable
+berries. Linked games now need matching **A81** ROMs, because the map list
+is shared over the cable.
+
 ## Round 6: emulator checks (GBA, December 2026)
 
 City rain and an Empire battle right after Map Maker undo were both played
@@ -846,7 +866,7 @@ Civilization + Age of Empires + Tropico + SimCity, played on the normal map scre
   stays open so you can try again. A successful March or Attack redirects friendly armies already following either order.
   Attack nearest picks the closest reachable rival. Digging and bridge changes can open a detour or
   strand an army. A blocked army holds and reports the problem. Go Home returns troops to the nest.
-  B returns to the building panel or closes orders on open ground. Linked games require matching A80 ROMs. Armies fight on
+  B returns to the building panel or closes orders on open ground. Linked games require matching A81 ROMs. Armies fight on
   the map. Press L to zoom in to a pixel battle with up to 500 ants a side. Towers, spitter nests, walls and spike pits defend. Rivals grow and send bigger and bigger armies.
 - STORY: 7 chapters with Counselor Chitin. FREE PLAY: 0-3 rivals (calm / normal / brutal), any map and size from the title.
   Win by conquest, the Great Mound, or prosperity (50 ants and 70 happiness at a vote). SAVE AND QUIT / CONTINUE in free play.

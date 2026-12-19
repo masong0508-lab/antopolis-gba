@@ -126,19 +126,25 @@ static u16 (*dnp[2])[MAXW] = {dbuf[0], dbuf[1]};   // dnp[t][y][x] = walking dis
 static u8 pdirty = 1, mapt; static u16 nfood;                                // pdirty: land changed, redo the paths; mapt = map type
 static u8 pfx[16], pfy[16], npatch;                                 // food patches (berry bushes regrow food around them)
 static u8 shk, qfl[2], alt, alx, aly, jmp, hrow;                  // screen shake, queen hit flash, alert timer + place, SELECT jump step, decor refresh row
-// maps: 4 styles at any size, then the hand-made maps (maps.h, always 32x32), then INFINITE (a new world from a 320-bit seed)
+// maps: 4 styles at any size, the first hand-made maps (maps.h), INFINITE (a new world from a 320-bit seed),
+// MY MAP, then newer hand-made maps. Old numbers never move: missions, link games and presets name maps by number.
 #define NSTYLE 4
 #define MAPN (NSTYLE + NHAND + 2)
-#define MINF (NSTYLE + NHAND)
-#define MMY  (NSTYLE + NHAND + 1)                  // MY MAP: made in the in-game editor, saved on the cartridge
+#define MINF (NSTYLE + NHAND0)
+#define MMY  (NSTYLE + NHAND0 + 1)                 // MY MAP: made in the in-game editor, saved on the cartridge
 EWRAM static char cmap[MAXH * MAXH];              // MY MAP cells (w s g h f Y R), row by row
 static u8 has_my;
 static HandMap myhm = {"MY MAP", "MADE BY YOU", 32, 32, cmap};
 static const char *const MNAME[NSTYLE] = {"MEADOW", "RIVER", "LAKES", "CANYON"};
 static const char *const MDESC[NSTYLE] = {"GENTLE HILLS AND PONDS", "FIND THE FORDS", "WALK AROUND THE WATER", "CLIFFS AND RAMPS"};
-static const char *mname(u8 i) { return i < NSTYLE ? MNAME[i] : i < MINF ? HMAPS[i - NSTYLE].name : i == MINF ? "INFINITE" : "MY MAP"; }
-static const char *mdesc(u8 i) { return i < NSTYLE ? MDESC[i] : i < MINF ? HMAPS[i - NSTYLE].desc : i == MINF ? "A NEW WORLD EVERY GAME" : has_my ? "MADE BY YOU" : "NOT MADE YET: \1 TO MAKE IT"; }
-static const HandMap *hmap(u8 i) { return i == MMY ? (has_my ? &myhm : 0) : (i >= NSTYLE && i < MINF) ? &HMAPS[i - NSTYLE] : 0; }
+static const HandMap *hand_of(u8 i) { return (i >= NSTYLE && i < MINF) ? &HMAPS[i - NSTYLE] : i > MMY && i < MAPN ? &HMAPS[i - NSTYLE - 2] : 0; }
+static const char *mname(u8 i) { return i < NSTYLE ? MNAME[i] : hand_of(i) ? hand_of(i)->name : i == MINF ? "INFINITE" : "MY MAP"; }
+static const char *mdesc(u8 i) { return i < NSTYLE ? MDESC[i] : hand_of(i) ? hand_of(i)->desc : i == MINF ? "A NEW WORLD EVERY GAME" : has_my ? "MADE BY YOU" : "NOT MADE YET: \1 TO MAKE IT"; }
+static const HandMap *hmap(u8 i) { return i == MMY ? (has_my ? &myhm : 0) : hand_of(i); }
+// Menu order: styles, every hand-made map, INFINITE, MY MAP (numbers 0..6, 9.., 7, 8).
+static u8 map_pos(u8 i) { return i < MINF ? i : i > MMY ? (u8)(i - 2) : (u8)(i + NHAND - NHAND0); }
+static u8 map_at(u8 p) { return p < MINF ? p : p < NSTYLE + NHAND ? (u8)(p + 2) : (u8)(p - (NHAND - NHAND0)); }
+static u8 map_step(u8 i, s8 d) { return map_at((u8)((map_pos(i) + MAPN + d) % MAPN)); }
 static u8 tw = 48, th = 48;                         // chosen world size (the hand-made maps are always 32x32)
 static Ant ant[MAXA];
 static u8 nestx[2], nesty[2], stock[2], qhp[2], ncnt[2], hatched[2];
@@ -1644,7 +1650,7 @@ static u8 newgame_menu(void) {                     // 0 = back, 1 = play, 2 = op
     if (p & (J_LEFT | J_RIGHT)) {
       s8 dd = (p & J_RIGHT) ? 1 : -1;
       if (tsel == 0) diff = (u8)((diff + 3 + dd) % 3);
-      else if (tsel == 1) { mapt = (u8)((mapt + MAPN + dd) % MAPN); dirty = 1; }
+      else if (tsel == 1) { mapt = map_step(mapt, (s8)dd); dirty = 1; }
       else if (tsel == 2 && !hmap(mapt)) { tw = (u8)(tw + dd * 8 < 32 ? 96 : tw + dd * 8 > 96 ? 32 : tw + dd * 8); dirty = 1; }
       else if (tsel == 3 && !hmap(mapt)) { th = (u8)(th + dd * 8 < 32 ? 96 : th + dd * 8 > 96 ? 32 : th + dd * 8); dirty = 1; }
       else if (tsel == 4) sandbox ^= 1;

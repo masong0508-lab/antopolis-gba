@@ -1284,7 +1284,7 @@ static u8 city_setup(u8 verse) {                   // FREE CITY / ANTVERSE setti
       if (p & J_DOWN) { sel = (u8)(sel + 1 >= nrow ? 0 : sel + 1); sfx_food(); break; }
       if (p & (J_LEFT | J_RIGHT)) {
         s8 dd = (p & J_RIGHT) ? 1 : -1;
-        if (sel == 0) { mapt = (u8)((mapt + MAPN + dd) % MAPN); if (mapt == MMY && !has_my) mapt = (u8)((mapt + MAPN + dd) % MAPN); dirty = 1; }
+        if (sel == 0) { mapt = map_step(mapt, (s8)dd); if (mapt == MMY && !has_my) mapt = map_step(mapt, (s8)dd); dirty = 1; }
         else if (sel == 1 && !hmap(mapt)) { if (k & J_A) th = (u8)(th + dd * 8 < 32 ? 96 : th + dd * 8 > 96 ? 32 : th + dd * 8); else tw = (u8)(tw + dd * 8 < 32 ? 96 : tw + dd * 8 > 96 ? 32 : tw + dd * 8); dirty = 1; }
         else if (sel == 2) cmoney = (u8)((cmoney + 4 + dd) % 4);
         else if (sel == 3) cdis_on ^= 1;

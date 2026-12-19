@@ -18,7 +18,7 @@ static const char *const MPD[6] = {"BLACK ANTS AGAINST RED ANTS", "ONE EMPIRE, T
 static const u8 MPORD[6] = {0, 4, 5, 1, 2, 3};       // DUAL VIEW appears alongside the familiar Classic games
 // Stable on-wire protocol revision. Build timestamps must NEVER decide whether two identical ROMs can link.
 // Bump this 12-bit value only when game state, input packets or lobby settings become incompatible.
-#define MP_BUILD 0xA80u // transactional army routes and terrain-aware orders
+#define MP_BUILD 0xA81u // three new hand-made maps (map numbers 9..11)
 static u8 mp_locked(u8 k) { return (k == 1 && !emp_unlocked()) || (k == 3 && !verse_unlocked()); }
 
 // ---------- VERSUS (classic) ----------
@@ -600,7 +600,7 @@ static void mp_menu(void) {
       case 2:
         if (mp_kind == 1) { u8 top = (u8)(SRAM[63] < NCH ? SRAM[63] : NCH - 1); mp_sub = (u8)(mp_sub == 255 ? (d > 0 ? 0 : top) : (mp_sub + d > top || (s8)(mp_sub + d) < 0) ? 255 : mp_sub + d); }
         else if (mp_kind == 2) { mp_sub = (u8)(mp_sub == 255 ? (d > 0 ? 0 : NSCEN - 1) : (mp_sub + d >= NSCEN || (s8)(mp_sub + d) < 0) ? 255 : mp_sub + d); }
-        else { do mapt = (u8)((mapt + MAPN + d) % MAPN); while (mapt == MMY); }
+        else { do mapt = map_step(mapt, (s8)d); while (mapt == MMY); }
         break;
       case 3: mp_size = (u8)((mp_size + 4 + d) & 3); break;
       case 4: if (mp_kind == 2) cmoney = (u8)((cmoney + 4 + d) & 3); else if (mp_kind && mp_kind != 4 && mp_kind != 5) mp_riv = (u8)(mp_riv + d < 1 ? 3 : mp_riv + d > 3 ? 1 : mp_riv + d); break;
