@@ -1,3 +1,18 @@
+## Round 5: smoother ANT EYE walking, more facts, more UNDO (GBA, December 2026)
+
+- **No freeze when the floor re-centres:** walking 16 squares in ANT EYE
+  rebuilds the 64x64 floor map. That used to freeze the game for three to
+  four frames; `floor_map` now runs from IWRAM without library divides and
+  gives the same tiles (golden hash in `tools/test_eye_world_integrity.py`).
+- **13 new loading-screen facts** (136 in all), in `tools/facts.py`.
+- **About a quarter more Map Maker UNDO:** the pool now fills the 12 KB
+  block it already shares with the Empire battle (64 steps), at no RAM cost.
+- **City rain** redraws only the fire squares instead of the whole map.
+- **7.8 KB less ROM:** ANT EYE's reciprocal table is 16-bit, with an exact
+  correction step (`tools/test_eye_recip.c`).
+- **Sturdier weather test:** `test_eye_terrain.py` tries up to twelve title
+  schedules, because every code change moves the start seed.
+
 ## More free RAM, clearer endings and a homes hint (GBA, December 2026)
 
 - **9.6 KB of EWRAM shared:** the Map Maker's UNDO pool and the Empire
