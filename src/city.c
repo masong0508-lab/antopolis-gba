@@ -1242,7 +1242,7 @@ static void city_end_screen(void) {
   ps(3, 11, "SIZE", 10); ps(14, 11, MILEN[cmile], 3);
   ps(3, 12, "YEARS", 10); pnum(14, 12, (u32)(cmon / 12), 3);
   ps(3, 13, "SMOG  CRIME", 10); pn(14, 13, csmog, 3); pn(18, 13, ccrime, 3);
-  pm_rule(17); ps(7, 18, "PRESS \5 START", 9);
+  pm_rule(17); ps(6, 18, "PRESS \1 OR \5 START", 9);
   ewait_clear(); while (!(joy() & (J_START | J_A))) vsync(); ewait_clear();
   emode = 0; ecity = 0; fade(0, 16);
 }

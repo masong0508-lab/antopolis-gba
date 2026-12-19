@@ -548,6 +548,9 @@ static void ecycle(void) {
   if (ecity) {}
   else if (starve) { if (pop > 3) pop--; say("FAMINE! BUILD MORE FARMS"); }
   else if (pop < popcap && rf > pop) { pop = (u8)(pop + 1 + (nb_of[B_NURS] > 3 ? 3 : nb_of[B_NURS])); if (pop > popcap) pop = popcap; }
+  // The colony stops growing when every home is full. Say so now and then
+  // (between the research reminders), not only inside the menu.
+  if (!ecity && !starve && pop >= popcap && (ecyc & 7) == 4) say("HOMES FULL! BUILD CHAMBERS");
   if (eres != 255) { erp += (u16)(r * RESV[cht[13]]); if (cht[13] == 3) erp = tcost(); if (erp >= tcost()) { erp -= tcost(); etech |= (u16)(1 << eres); say("RESEARCH DONE! \5 MENU"); sfx_mana(); eres = 255; } }
   else if (!(ecyc & 7)) say("PICK RESEARCH: \5 MENU");
   i = era_now(); if (i != era) { era = i; say(ERAN[era]); jingle(WIN_TUNE, 6); }
@@ -1492,7 +1495,7 @@ static void emp_end(void) {
   ps(3, 11, "TROOPS", 10); p3(12, 11, my_troops() > 999 ? 999 : my_troops(), 3);
   ps(3, 12, "BUILDINGS", 10); p3(12, 12, nbl, 3);
   ps(3, 13, "MINUTES", 10); p3(12, 13, (u16)(ecyc * 4 / 60), 3);
-  pm_rule(15); ps(7, 17, "PRESS \5 START", 9);
+  pm_rule(15); ps(6, 17, "PRESS \1 OR \5 START", 9);
   ewait_clear(); while (!(joy() & (J_START | J_A))) vsync(); ewait_clear();
   emode = 0; fade(0, 16);
 }

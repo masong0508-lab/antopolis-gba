@@ -1,3 +1,22 @@
+## More free RAM, clearer endings and a homes hint (GBA, December 2026)
+
+- **9.6 KB of EWRAM shared:** the Map Maker's UNDO pool and the Empire
+  pixel battle never run at the same time, so they now share one block
+  (`edit_battle` in `src/main.c`). The editor clears its history when it
+  opens and a battle spawns every ant it uses.
+- **3.8 KB of IWRAM freed:** the intro logo's HBlank tables and letter
+  mask moved from fast IWRAM to EWRAM. They are used only while the logo
+  plays.
+- **Results screens take A too:** Classic, co-op and versus results used
+  to wait for START only. Every results screen now says and accepts
+  "A OR START".
+- **Homes full hint:** Empire says "HOMES FULL! BUILD CHAMBERS" now and
+  then when the colony cannot grow, between the research reminders.
+
+In the local clang build, free EWRAM went from 2,108 to 7,872 bytes and
+free IWRAM below the stack from 4,512 to 8,540 bytes. ROM size is about
+the same (the cartridge has room to spare; RAM was the tight part).
+
 ## ANT EYE sees farther (GBA, December 2026)
 
 Berries and scenery now show up to 16 squares away in ANT EYE, the

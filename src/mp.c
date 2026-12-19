@@ -356,11 +356,11 @@ static void vs_end(void) {
   ps(3, 11, "P1 BLACK ANTS", 13); pn(20, 11, ncnt[0], 3);
   ps(3, 13, "P2 RED ANTS", 8); pn(20, 13, ncnt[1], 3);
   ps(3, 15, "ANTS BEATEN", 10); pu(19, 15, st_kill, 3);
-  ps(7, 18, "PRESS \5 START", 9);
+  ps(6, 18, "PRESS \1 OR \5 START", 9);
   if (mp_on == 1 || win == lk_me) ach_get(47);
   if (win == mp_local() || mp_on == 1) jingle(WIN_TUNE, 6); else jingle(LOSE_TUNE, 4);
   for (n = 0; n < 2; n++) vsync();
-  wait_keys(J_START);
+  wait_keys(J_START | J_A);
   while (joy()) vsync();
   fade(0, 16);
 }
@@ -426,7 +426,7 @@ static void versus_play(void) {                     // VERSUS, and CO-OP CLASSIC
   end_card();                                      // co-op: the classic end card (stats, graph, records)
   if (over == 1) { ach_get(46); jingle(WIN_TUNE, 6); } else jingle(LOSE_TUNE, 4);
   vsync(); oam_flush();
-  wait_keys(J_START);
+  wait_keys(J_START | J_A);
   while (joy()) vsync();
   fade(0, 16);
 }

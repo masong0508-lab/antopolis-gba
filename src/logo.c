@@ -198,7 +198,7 @@ static const Glyph FONT[] = {
  {'t', {".....",".#...","####.",".#...",".#...",".#..#","..##.",".....","....."}},
  {'s', {".....",".....",".####","#....",".###.","....#","####.",".....","....."}},
 };
-static u8 mask[TEXT_H][TEXT_W];
+__attribute__((section(".ewram"))) static u8 mask[TEXT_H][TEXT_W];   // cleared before each use
 static void gfx_text(int sb_text) {
     static const u16 txt[3] = {0, RGB15(14, 9, 30), RGB15(128, 110, 215)};
     static const u16 rope[4] = {0, RGB15(0x8a, 0x7a, 0xe0), RGB15(0x4a, 0x3f, 0x8f), RGB15(0xd9, 0xd2, 0xff)};
@@ -246,7 +246,10 @@ static void gfx_text(int sb_text) {
 #define SB_TEXT 26
 #define SB_ROPE 27
 
-static u16 tabW0[2][160], tabW1[2][160], tabH0[2][160];   // HBlank DMA tables (double-buffered)
+// The logo's buffers are used only while it plays, so they sit in EWRAM and leave
+// 3.8 KB of the fast IWRAM free for the game. Every entry is written before use.
+#define LOGO_EWRAM __attribute__((section(".ewram")))
+LOGO_EWRAM static u16 tabW0[2][160], tabW1[2][160], tabH0[2][160];   // HBlank DMA tables (double-buffered)
 static int cur;
 
 static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }

@@ -1,13 +1,12 @@
 // ===================== EMPIRE MODE: PIXEL BATTLES (included from main.c) =====================
 // When two armies meet, the game switches to video mode 4 (a 240x160 bitmap, two pages) and every ant is drawn as 2 pixels
 // (a major as 2x2). Up to 500 a side. Afterwards all tile graphics are reloaded (the bitmap covers that video memory).
-#define BMAX 1000
 #define BT_W 0                                     // warrior: fast, melee
 #define BT_S 1                                     // spitter: ranged acid
 #define BT_M 2                                     // major: big, slow, hits hard
-typedef struct { s16 x, y; u16 tg; u8 hp, side, type, cd; } BAnt;
-EWRAM static BAnt ba[BMAX];
-EWRAM static u16 bal[2][BMAX / 2];                     // alive lists per side
+// BAnt, BMAX and the ant arrays live in main.c: they share EWRAM with the Map Maker's UNDO pool.
+#define ba (edit_battle.battle.ants)
+#define bal (edit_battle.battle.alive)                // alive lists per side
 #define bbg (gen_scratch.b)                          // the battlefield picture (shares memory with the map generator)
 static u16 bn[2], bcount;
 typedef struct { s16 x, y, tx, ty; u8 t; } BShot;

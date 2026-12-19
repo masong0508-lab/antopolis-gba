@@ -3451,7 +3451,7 @@ static void end_card(void) {
     ps(2, 16, m == 3 ? "PERFECT!" : !qlost ? "QUEEN SAFE" : "TRY FASTER", m == 3 ? 13 : 3);
   }
   pm_rule(18);
-  ps(9, 19, "PRESS \5 START", 9);
+  ps(6, 19, "PRESS \1 OR \5 START", 9);
 }
 // Explain the actual win condition before the very first ordinary game.
 // Only once per boot; players can start subsequent matches immediately.
@@ -3561,7 +3561,7 @@ static void play(void) {
   end_card();
   if (over == 1) jingle(WIN_TUNE, 6); else jingle(LOSE_TUNE, 4);
   vsync(); oam_flush();
-  wait_keys(J_START);
+  wait_keys(J_START | J_A);                       // A also leaves the results, like every other end card
   while (joy()) vsync();
   fade(0, 16);
 }
@@ -3647,7 +3647,13 @@ static const char *const ETN[ET_N] = {"WATER", "SAND", "GRASS", "HILL", "BERRIES
 static u8 etool = 3, ebr = 1;                       // ebr: brush 1 3 5 7, or 0 = FILL a whole patch
 static u8 emir, eland, enote, epend;                // mirror mode, NEW LAND style, frames left on a note, stroke not yet saved for UNDO
 static u8 ens[4];                                   // both nests, packed for map_maker.h
-EWRAM static MMHist ehist;                          // UNDO / REDO: whole-map snapshots in one 9.6 KB pool
+// UNDO / REDO: whole-map snapshots in one 9.6 KB pool. The Map Maker and the Empire
+// pixel battle never run at the same time (editor() clears the history when it opens,
+// battle() spawns every ant it uses), so the two share one EWRAM block (battle.c).
+typedef struct { s16 x, y; u16 tg; u8 hp, side, type, cd; } BAnt;
+#define BMAX 1000
+EWRAM static union { MMHist hist; struct { BAnt ants[BMAX]; u16 alive[2][BMAX / 2]; } battle; } edit_battle;
+#define ehist (edit_battle.hist)
 // Cache only the Map Maker menu's expensive summary. All edits occur
 // outside the menu except resize/clear, which invalidate it explicitly.
 // This adds four small bytes, not a map buffer or per-frame computation.

@@ -33,5 +33,8 @@ cell = code.split("static u8 ed_cell(", 1)[1].split("static void ed_put(", 1)[0]
 assert "if (epend) {" in cell and "ed_snap();" in cell        # first real change of a stroke saves first
 paint = code.split("static void ed_paint(void)", 1)[1].split("static void ed_pick(", 1)[0]
 assert "if (epend) ed_snap();" in paint                       # nest moves too
-assert "EWRAM static MMHist ehist;" in code
+assert "EWRAM static union { MMHist hist; struct { BAnt ants[BMAX]; u16 alive[2][BMAX / 2]; } battle; } edit_battle;" in code
+assert "#define ehist (edit_battle.hist)" in code
+# The shared block is only safe because the editor starts every visit with a clean history.
+assert editor.index("mm_hist_clear(&ehist);") < editor.index("for (;;)") if "for (;;)" in editor else True
 print("Map Maker wiring PASS: emulator test paths kept, every edit saved for UNDO first")

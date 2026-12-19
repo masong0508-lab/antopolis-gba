@@ -198,7 +198,7 @@ static void mis_result(u8 win) {
   else { ps(2, 11, "TIME", 10); pnum(9, 11, (u32)gt * 2 / 15 / 60, 3); ps(12, 11, "MIN", 10); }
   if (win) { u8 had = mis_done(mis_i); mis_mark(mis_i); if (!had) { ps(2, 14, "MISSIONS DONE:", 10); pn(17, 14, mis_count(), 9); ps(20, 14, "OF", 10); pn(23, 14, mis_total(), 10); }
     if (mis_count() >= 10) ach_get(62); if (mis_count() >= NMIS) ach_get(63); }
-  pm_rule(16); ps(7, 18, "PRESS \5 START", 9);
+  pm_rule(16); ps(6, 18, "PRESS \1 OR \5 START", 9);
   DISPCNT = 0x1B40; BLDY = 0;
   if (win) jingle(WIN_TUNE, 6); else jingle(LOSE_TUNE, 4);
   ewait_clear(); while (!(joy() & (J_START | J_A))) vsync(); ewait_clear();
