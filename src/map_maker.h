@@ -15,8 +15,11 @@
    fit.  When the pool or the entry limit is full the oldest step is dropped. */
 #include <stdint.h>
 
-#define MM_HIST_BYTES 9600u
-#define MM_HIST_MAX 40u
+/* The pool shares EWRAM with the Empire battle's ants (12 000 bytes, see main.c),
+   so it is sized to use all of that block: about a quarter more UNDO steps
+   than the first 9 600-byte pool, at no extra RAM. */
+#define MM_HIST_BYTES 11992u
+#define MM_HIST_MAX 64u
 #define MM_HDR 8u
 #define MM_PACKED 0x80u
 

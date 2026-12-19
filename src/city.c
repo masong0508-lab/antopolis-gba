@@ -170,7 +170,8 @@ static u8 city_do(u8 t, u8 x, u8 y) {
     if (t == P_RAISE) { hgt[y][x]++; draw_around(x, y); sfx_raise(); }
     else if (t == P_LOWER) { hgt[y][x]--; if (!hgt[y][x]) { ezt[y][x] &= 7; } draw_around(x, y); sfx_lower(); }
     else if (t == P_FLOOD) city_flood_power(x, y);
-    else if (t == P_RAIN) { u8 i; for (i = 0; i < NFIRE; i++) ftime[i] = 0; cfires_n = 0; efarm_mod = 1; efarm_t = 6; say("RAIN! FIRES ARE OUT"); sfx_flood(); win_all(); }
+    else if (t == P_RAIN) { u8 i; for (i = 0; i < NFIRE; i++) ftime[i] = 0; cfires_n = 0; efarm_mod = 1; efarm_t = 6; say("RAIN! FIRES ARE OUT"); sfx_flood();
+    for (i = 0; i < NFIRE; i++) { u16 c = fcell[i]; if ((c >> 7) < H && (c & 127) < W) draw_cell((u8)(c & 127), (u8)(c >> 7)); } }   // only the fire squares change, not the whole map
     else { approval_all(10); say("THE COLONY FEELS BLESSED"); sfx_mana(); dR = (s8)(dR + 20 > 100 ? 100 : dR + 20); }
     return 1;
   }
