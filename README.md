@@ -1,3 +1,10 @@
+## Round 6: emulator checks (GBA, December 2026)
+
+City rain and an Empire battle right after Map Maker undo were both played
+in the emulator. Rain put out every fire and redrew the city exactly like a
+full redraw, and the battle ran and ended normally. Details:
+`docs/verification/2026-12-19-round-6-emulator.md`.
+
 ## Round 5: smoother ANT EYE walking, more facts, more UNDO (GBA, December 2026)
 
 - **No freeze when the floor re-centres:** walking 16 squares in ANT EYE
