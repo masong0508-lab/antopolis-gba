@@ -73,6 +73,7 @@ def main():
     parser.add_argument("rom", type=pathlib.Path)
     parser.add_argument("core", type=pathlib.Path)
     parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path("build/link-smoke"))
+    parser.add_argument("--legacy-guest", type=pathlib.Path)
     parser.add_argument("--scenario", choices=["co-op", "chase"], default="co-op")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -160,9 +161,15 @@ def main():
     # Hold the cartridge backing memory alive until the core has copied it.
     cartridge = C.create_string_buffer(rom)
     name = str(args.rom.resolve()).encode()
+    guest_path = args.legacy_guest or args.rom
+    guest_rom = guest_path.resolve().read_bytes()
+    if guest_rom[0xAC:0xB0] != b"EANT":
+        raise RuntimeError("wrong GBA guest game code: expected EANT")
+    guest = C.create_string_buffer(guest_rom)
+    report["guest_rom"] = guest_path.name
     games = (GameInfo * 2)(
         GameInfo(name, C.cast(cartridge, C.c_void_p), len(rom), None),
-        GameInfo(name, C.cast(cartridge, C.c_void_p), len(rom), None),
+        GameInfo(str(guest_path.resolve()).encode(), C.cast(guest, C.c_void_p), len(guest_rom), None),
     )
     if not lib.retro_load_game_special(RETRO_GAME_TYPE_GBA_LINK_2P, games, 2):
         raise RuntimeError("mGBA Splitscreen rejected its two-ROM GBA subsystem")

@@ -2541,13 +2541,13 @@ static void eye_render(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob,
     }
     eye_scan_cells(vx, vy, ux, uy, cs, sn);
   }
-  hide_all();
   // first-person overlay on top: the two jaws (and the food they hold)
   eslot = 0;
   if (!chase) { int open = 30 - jaw * 4;
     oam[0] = (u16)((96 + bob) & 0xFF); oam[1] = (u16)(((88 - open) & 0x1FF) | (2 << 14)); oam[2] = (u16)((EY2T + 120) | (0 << 10)); 
     oam[4] = (u16)((96 + bob) & 0xFF); oam[5] = (u16)(((120 + open) & 0x1FF) | 0x1000 | (2 << 14)); oam[6] = (u16)((EY2T + 120) | (0 << 10));
     if (vi < MAXA && ant[vi].alive && ant[vi].carry) { oam[8] = (u16)((86 + bob) & 0xFF); oam[9] = (u16)((104 & 0x1FF) | (2 << 14)); oam[10] = (u16)((BIGT + 48) | (6 << 12)); }
+    else spr_hide(2); // optional jaw cargo must never retain its prior frame
     eslot = 3; }
   for (j = 0; j < eon && eslot < 128u; j++) {
     EObj *o = &eo[eord[j]]; s32 d = o->d; u32 rc = eye_rcp(d); s32 sc = eye_div_r(251658, d, rc), xx = 120 + eye_div_r(192 * (s32)o->sd, d, rc), yg = chase ? 42 + eye_div_r(32256, d, rc) : 64 + eye_div_r(8064, d, rc); u8 m; u16 tile; u8 pal = 6;
@@ -2589,6 +2589,14 @@ static void eye_render(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob,
     case 7: m = scb_of(sc * 2); espr(xx, yg - (8 * SCB[m] >> 8) - (30 - o->b) / 2, o->a, 3, 0, m); break;
     }
   }
+  // Emitted slots already have a fresh attribute 0. Clear only the
+  // unused tail, four strides at a time, without touching affine terms.
+  u16 *p = oam + 4 * eslot;
+  u16 left = (u16)(128u - eslot);
+  for (; left >= 4; left -= 4, p += 16) {
+    p[0] = p[4] = p[8] = p[12] = 0x200;
+  }
+  for (; left; --left, p += 4) *p = 0x200;
 }
 static void eye_scene(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob) {
   eye_render(fa, ux, uy, vi, jaw, bob, 0, ux, uy, fa, 0);
