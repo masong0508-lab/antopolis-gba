@@ -106,4 +106,5 @@ test: check-eye-floor-bake
 	python3 tools/test_large_optimization_pass.py
 	python3 tools/test_classic_outcomes.py
 	python3 tools/test_eye_world_integrity.py
+	python3 tools/test_eye_floor_phase.py
 	python3 tools/test_eye_compass.py

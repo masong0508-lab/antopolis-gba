@@ -2113,14 +2113,41 @@ static u8 floor_cell(u8 wx, u8 wy) {
 // the floor as you walk used to stall ANT EYE for several frames.
 IWRAMF static void floor_map(volatile u16 *m) {
   static const u8 MOD3[4] = {0, 1, 2, 0};
+  // For fixed y the original two-bit phase repeats every 16 x cells;
+  // adding 16 to y also preserves all two phase bits. One ROM word per row
+  // supplies the original texture choices; terrain, nests and shore stay live.
+  static const u32 eye_phase_rows[16] = {
+    0x6c6c6c6cu, 0x6c1bc6b1u, 0xbc16bc16u, 0xfc0156abu,
+    0x00000000u, 0x00ffaa55u, 0x50fa50fau, 0x90e53a4fu,
+    0xe4e4e4e4u, 0xe4934e39u, 0x349e349eu, 0x7489de23u,
+    0x88888888u, 0x887722ddu, 0xd872d872u, 0x186db2c7u,
+  };
+  const u32 shift = ((u16)fox & 15u) * 2u;
   u8 x, y;
   for (y = 0; y < 64; y++) {
     u8 wy = (u8)(y + foy);
-    u8 nrow = (u8)(dist(wy, nesty[0]) <= 1 || dist(wy, nesty[1]) <= 1);   // can a nest apron reach this row?
+    u32 phase = eye_phase_rows[wy & 15u];
+    volatile u16 *dst = m + y * 32u;
     u16 pair = 0;
+    u8 nrow;
+    // Wrap the shift count explicitly so west of x=0 also avoids C's shift-by-32.
+    phase = (phase >> shift) | (phase << ((32u - shift) & 31u));
+    if (wy >= H) {
+      // Entire off-map rows cannot contain live terrain. Write both meadow
+      // tiles per iteration, preserving the original pattern through wrap.
+      for (x = 0; x < 32; x++) {
+        u16 lo = (u16)(FT8 + 5 + MOD3[phase & 3u]);
+        u16 hi = (u16)(FT8 + 5 + MOD3[(phase >> 2) & 3u]);
+        *dst++ = (u16)(lo | (hi << 8));
+        phase = (phase >> 4) | (phase << 28);
+      }
+      continue;
+    }
+    nrow = (u8)(dist(wy, nesty[0]) <= 1 || dist(wy, nesty[1]) <= 1); // can a nest apron reach this row?
     for (x = 0; x < 64; x++) {
-      u8 wx = (u8)(x + fox), v = (u8)((wx * 7 + wy * 13 + ((wx * wy) >> 2)) & 3), t, h;
-      if (wx >= W || wy >= H) t = (u8)(FT8 + 5 + MOD3[v]);
+      u8 wx = (u8)(x + fox), v = (u8)(phase & 3u), t, h;
+      phase = (phase >> 2) | (phase << 30);
+      if (wx >= W) t = (u8)(FT8 + 5 + MOD3[v]);
       else {
         h = hgt[wy][wx];
         if (nrow && near_nest(wx, wy) && (h || is_nest(wx, wy))) t = (u8)(is_nest(wx, wy) ? FT8 + 13 : FT8 + 12);
@@ -2133,7 +2160,7 @@ IWRAMF static void floor_map(volatile u16 *m) {
           t = (u8)(FT8 + 5 + MOD3[v] + (n == (u16)(((u32)n * 5958u >> 16) * 11u) ? 3 - MOD3[v] : 0));
         } else t = (u8)(FT8 + 9 + MOD3[v]);
       }
-      if (x & 1) m[y * 32 + x / 2] = (u16)(pair | ((u16)t << 8)); else pair = t;
+      if (x & 1) *dst++ = (u16)(pair | ((u16)t << 8)); else pair = t;
     }
   }
 }
