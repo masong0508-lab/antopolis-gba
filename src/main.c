@@ -15,7 +15,8 @@
 #include "editor_nest.h" // keep both queen starts distinct after Map Maker resizes
 #include "map_maker.h"   // Map Maker: fill, raise/lower, mirror painting, UNDO / REDO history
 #include "eye_cull.h"    // ANT EYE: skip scenery cells that cannot be on screen before any work on them
-#include "eye_recip.h"   // ANT EYE: one divide per sprite, three exact multiplies
+#include "eye_recip.h"   // ANT EYE: exact lateral perspective from depth
+#include "eye_projection_table.h"
 #include "practice_queen.h" // protect the last queen heart at the actual hit site
 #include "newgame_presets.h" // quick guided/wild starts; existing game rules only
 #include "colony_foraging.h" // adjacent berries outrank empty trails
@@ -2550,9 +2551,13 @@ static void eye_render(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob,
     else spr_hide(2); // optional jaw cargo must never retain its prior frame
     eslot = 3; }
   for (j = 0; j < eon && eslot < 128u; j++) {
-    EObj *o = &eo[eord[j]]; s32 d = o->d; u32 rc = eye_rcp(d); s32 sc = eye_div_r(251658, d, rc), xx = 120 + eye_div_r(192 * (s32)o->sd, d, rc), yg = chase ? 42 + eye_div_r(32256, d, rc) : 64 + eye_div_r(8064, d, rc); u8 m; u16 tile; u8 pal = 6;
+    EObj *o = &eo[eord[j]];
+    s32 d = o->d; // eo_add clips depth to 200..4096 before adding it.
+    const u32 fixed = EYE_FIXED_PROJECTION[d - EYE_RCP_LO];
+    s32 sc = (s32)(fixed & 0xFFFFu), xx = 120 + eye_div(192 * (s32)o->sd, d);
+    s32 yg = (u8)(fixed >> (chase ? 24 : 16)); // already clipped to row 127
+    u8 m; u16 tile; u8 pal = 6;
     u8 hl = (u8)(d >= 11 * 256 ? 2 : d >= 7 * 256 ? 1 : 0);   // distance haze step
-    if (yg > 127) yg = 127;
     switch (o->kind) {
     case 0: {
       u8 view = o->b & 3, mv = (o->b >> 2) & 1, car = (o->b >> 3) & 1, fr = (o->b >> 4) & 1;
