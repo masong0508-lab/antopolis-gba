@@ -2009,15 +2009,18 @@ static void view_init(void) {
 // with D = K(y) cells ahead. In 8.8 texels (1 cell = 8 texels): PA,PC = K/192 * right, X0,Y0 = cam + K*fwd - 120 * (PA,PC).
 IWRAM static void m7_project(M7 *t, u8 ang, s16 fx, s16 fy, u8 chase) {
   s32 cs = SINT[(ang + 64) & 255], sn = SINT[ang], bx = ((s32)fx - fox * 256) * 8, by = ((s32)fy - foy * 256) * 8, K, q, pa, pc;
-  u8 y;
-  for (y = chase ? EYE_CHASE_START : FY0; y < FY1; y++) {
-    K = chase ? chase_k[y - EYE_CHASE_START] : KK[y];
-    q = chase ? chase_q[y - EYE_CHASE_START] : KQ[y];
+  const u16 *dist = chase ? chase_k : KK + FY0;
+  const u16 *span = chase ? chase_q : KQ + FY0;
+  M7 *out = t + (chase ? EYE_CHASE_START : FY0);
+  M7 *end = t + FY1;
+  for (; out != end; ++out) {
+    K = *dist++;
+    q = *span++;
     pa = (-q * sn) >> 16; pc = (q * cs) >> 16;
-    t[y].ab = (u16)pa;                                // PB = 0
-    t[y].cd = (u16)pc;                                // PD = 0
-    t[y].x = bx + ((K * cs) >> 8) - pa * 120 + (pa >> 1);
-    t[y].y = by + ((K * sn) >> 8) - pc * 120 + (pc >> 1);
+    out->ab = (u16)pa;                                // PB = 0
+    out->cd = (u16)pc;                                // PD = 0
+    out->x = bx + ((K * cs) >> 8) - pa * 120 + (pa >> 1);
+    out->y = by + ((K * sn) >> 8) - pc * 120 + (pc >> 1);
   }
 }
 static void m7_build(M7 *t, u8 ang, s16 fx, s16 fy) { m7_project(t, ang, fx, fy, 0); }

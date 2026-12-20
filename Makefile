@@ -22,6 +22,7 @@ check-eye-floor-bake:
 .PHONY: check-eye-floor-bake
 
 test: check-eye-floor-bake
+	python3 tools/test_eye_projection.py
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic -Isrc tools/test_scout_map_axis.c -o build/test_scout_map_axis
 	./build/test_scout_map_axis
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic -Isrc tools/test_scout_route.c -o build/test_scout_route
