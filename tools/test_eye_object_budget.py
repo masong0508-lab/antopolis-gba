@@ -10,6 +10,7 @@ import tempfile
 source=(Path(__file__).resolve().parents[1]/"src/main.c").read_text()
 obj=re.search(r"IWRAM static void eo_add\(s32 rx,.*?\n\}",source,re.S)
 assert obj
+layout=re.search(r"typedef struct \{[^}]+\} EObj;",source).group(0)
 fixture=r"""
 #include <stdint.h>
 #include <assert.h>
@@ -17,7 +18,7 @@ fixture=r"""
 #include <string.h>
 typedef uint8_t u8; typedef int16_t s16; typedef int32_t s32;
 #define EOMAX 80
-typedef struct {s32 rx,ry;s16 d,sd;u8 kind,a,b,c;} EObj;
+"""+layout+r"""
 static EObj eo[EOMAX];static u8 eon,eord[EOMAX];
 static s16 eod[EOMAX];static u8 eok[EOMAX];
 #define IWRAM
@@ -64,11 +65,20 @@ int main(void){
   eo_add(220,2000,5,3,0,0,0,256,0); // outside view
   add(199,5,3);add(4097,5,3); // invalid depth
   assert(!memcmp(before,eo,sizeof eo)&&!memcmp(order,eord,sizeof eord));
+  // Exact foliage sway seed, tied to the accepted decor slot not its sort order.
+  for (unsigned i=0;i<eon;i++) if(eo[i].kind==5) assert(eo[i].seed==(u8)(eo[i].d>>8));
+  for(int x=0;x<96;x++) for(int y=0;y<96;y++) {
+    const int rx=x*256+((x*71+y*23)&255), ry=y*256+((x*13+y*59)&255);
+    eon=0;
+    eo_add(rx,ry,5,0,0,rx-512,ry,256,0);
+    assert(eon == 1 && eo[0].seed == (u8)(x^(y*2)) && eo[0].d == 512 && eo[0].sd == 0);
+  }
+  assert(sizeof(EObj) == 8 && sizeof(eo) == 640);
   // Mixed-depth insertion must retain a permutation of all slots.
   eon=0;for(unsigned i=0;i<80;i++)add(200+(int)((i*137u)%3800u),4,0);
   for(unsigned i=0;i<4000;i++)add(200+(int)((i*379u)%3800u),4,0);
   check_order();assert(eon==80);
-  puts("ANT EYE object budget PASS: nearest food/scenery, stable ties, protected ants and nests");
+  puts("ANT EYE object budget PASS: nearest food/scenery, stable ties, protected ants and nests, 9216 exact foliage seeds");
   return 0;
 }
 """

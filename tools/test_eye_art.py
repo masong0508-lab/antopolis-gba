@@ -83,6 +83,7 @@ import shlex
 import subprocess
 import tempfile
 scale_table = re.search(r"static const s16 SCB\[16\]\s*=\s*\{[^}]+\};", world).group(0)
+lookup = re.search(r"static const u8 SCB_LOOKUP\[456\] = \{[^}]+\};",world).group(0)
 selector = re.search(r"static u8 scb_of\(s32 sc\) \{.*?\n\}", world, re.S).group(0)
 program = r"""
 #include <stdint.h>
@@ -90,7 +91,7 @@ program = r"""
 typedef uint8_t u8;
 typedef int16_t s16;
 typedef int32_t s32;
-""" + scale_table + "\n" + selector + r"""
+""" + scale_table + "\n" + lookup + "\n" + selector + r"""
 static u8 reference(s32 sc) {
   u8 i;
   for (i=15; i && SCB[i]>sc; --i) {}

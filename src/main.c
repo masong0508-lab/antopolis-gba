@@ -2272,7 +2272,7 @@ static void eye_compass(u8 fa, u8 vx, u8 vy, u8 carrying) { // row 0: reference 
 }
 // ---- the things on the floor ----
 #define EOMAX 80
-typedef struct { s32 rx, ry; s16 d, sd; u8 kind, a, b, c; } EObj;   // rx, ry: world position (1/256 cell)
+typedef struct { s16 d, sd; u8 kind, a, b, seed; } EObj;  // 8 bytes; only decor retains a cell-derived visual seed
 // kind: 0 ant (a = team, b = view+flags), 2 queen (a = team), 3 mound, 4 food, 5 decor (a = type), 6 jaw-food (not sorted)
 EWRAM static EObj eo[EOMAX]; static u8 eon, eord[EOMAX];
 static s16 eod[EOMAX]; static u8 eok[EOMAX];   // depth and kind in eord order, in fast IWRAM (eo is in slow EWRAM)
@@ -2291,16 +2291,32 @@ static void eye_matrices_init(void) {
   }
 }
 /* Nearest of the same sixteen affine scales, ties to the lower scale.
-   Binary search the integer midpoints: at most four comparisons rather
-   than walking all the way down from index 15 for distant objects. */
+   Values above the final midpoint saturate to 15. This immutable table
+   replaces a four-branch search in each object's presentation path. */
+static const u8 SCB_LOOKUP[456] = {
+  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,1,1,1,1,2,2,2,2,2,2,3,3,3,3,3,3,3,3,4,4,4,4,4,
+  4,4,4,4,4,4,5,5,5,5,5,5,5,5,5,5,5,5,5,6,6,6,6,6,
+  6,6,6,6,6,6,6,6,6,6,7,7,7,7,7,7,7,7,7,7,7,7,7,7,
+  7,7,7,7,7,7,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,
+  8,8,8,8,8,8,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,
+  9,9,9,9,9,9,9,9,9,9,9,9,10,10,10,10,10,10,10,10,10,10,10,10,
+  10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,
+  10,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,
+  11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,12,
+  12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,
+  12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,
+  12,12,12,12,12,12,12,12,12,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,
+  13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,
+  13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,13,
+  13,13,13,13,13,13,13,13,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,
+  14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,
+  14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,
+  14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,14,
+};
 static u8 scb_of(s32 sc) {
-  u8 lo = 0, hi = 15;
-  while (lo < hi) {
-    u8 mid = (u8)((lo + hi) >> 1);
-    if (sc > ((SCB[mid] + SCB[mid + 1]) >> 1)) lo = (u8)(mid + 1);
-    else hi = mid;
-  }
-  return lo;
+  if (sc < 0) return 0;
+  return sc < (s32)sizeof(SCB_LOOKUP) ? SCB_LOOKUP[sc] : 15;
 }
 IWRAM static void eo_add(s32 rx, s32 ry, u8 kind, u8 a, u8 b, s32 fx, s32 fy, s32 cs, s32 sn) {
   s32 dx = rx - fx, dy = ry - fy, d = (dx * cs + dy * sn) >> 8, sd;
@@ -2322,7 +2338,8 @@ IWRAM static void eo_add(s32 rx, s32 ry, u8 kind, u8 a, u8 b, s32 fx, s32 fy, s3
     } while (eok[j] != kind);
     if (d >= eod[j]) return; // stable ties and already-closer objects
   }
-  eo[i].rx = rx; eo[i].ry = ry; eo[i].d = (s16)d; eo[i].sd = (s16)sd; eo[i].kind = kind; eo[i].a = a; eo[i].b = b;
+  eo[i].d = (s16)d; eo[i].sd = (s16)sd; eo[i].kind = kind; eo[i].a = a; eo[i].b = b;
+  eo[i].seed = kind == 5 ? (u8)((rx >> 8) ^ ((ry >> 8) * 2)) : 0;
   // Sorted insert using the fast copies of depth and kind kept beside eord.
   for (; j > 0 && eod[j - 1] > d; j--) { eord[j] = eord[j - 1]; eod[j] = eod[j - 1]; eok[j] = eok[j - 1]; }
   eord[j] = i; eod[j] = (s16)d; eok[j] = kind;
@@ -2474,7 +2491,7 @@ static void eye_render(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob,
       // when nearby ants enter/leave the sorted scene. The 1px sway
       // applies to soft flora only, not stones, mounds or mushrooms.
       {
-        u8 seed = (u8)((o->rx >> 8) ^ ((o->ry >> 8) << 1));
+        u8 seed = o->seed;
         int bloom_x = xx + eye_plant_sway((u8)frc, seed, o->a);
         espr(bloom_x, eye_decor_ground_center((s16)yg, (u16)SCB[m]), tile, ehz(6, hl), 1,
              (u8)((seed & 1u) ? m + 16 : m));

@@ -22,6 +22,7 @@ check-eye-floor-bake:
 .PHONY: check-eye-floor-bake
 
 test: check-eye-floor-bake
+	python3 tools/test_eye_pool_layout.py
 	python3 tools/test_eye_bearing.py
 	python3 tools/test_eye_affine_slots.py
 	python3 tools/test_eye_projection.py
