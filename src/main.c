@@ -2476,15 +2476,21 @@ IWRAM static void eye_scan_cells(u8 vx, u8 vy, s32 ux, s32 uy, s32 cs, s32 sn) {
       s32 cD = rowD, cS = rowS;
       unsigned run_end = x0;
       const u8 *row = food[y], *heights = hgt[y];
+      // The depth and left/right cone gates are intersecting linear
+      // bounds along each row. Find the first admitted centre, then
+      // leave at the first rejected one: a later cell cannot re-enter.
       for (x = x0; x <= x1; x++, cD += cs * 256, cS -= sn * 256) {
-        u8 h, r, t = 255;
-        if (x == run_end) {                            // a run of four cells out of view is skipped at once
+        if (x == run_end) {
           run_end = x + 4;
           if (!eye_run_in_view((cD + cs * 384) >> 8, (cS - sn * 384) >> 8)) {
             x += 3; cD += cs * 768; cS -= sn * 768; continue;
           }
         }
-        if (!eye_cell_in_view(cD >> 8, cS >> 8)) continue;   // registers only: most cells end here
+        if (eye_cell_in_view(cD >> 8, cS >> 8)) break;
+      }
+      if (x > x1) continue;
+      do {
+        u8 h, r, t = 255;
         // Level of detail for background only. Near scenery remains full;
         // far decorations are thinned deterministically to preserve food,
         // nest and ant visibility and avoid needless projection/OAM costs.
@@ -2507,7 +2513,7 @@ IWRAM static void eye_scan_cells(u8 vx, u8 vy, s32 ux, s32 uy, s32 cs, s32 sn) {
           t = eye_ground_decor(h, r, shore);
         }
         if (t != 255) eo_add((s32)x * 256 + 40 + (r & 0x7F) + (r >> 3 & 15), (s32)y * 256 + 60 + ((r * 7) & 0x7F), 5, t, 0, ux, uy, cs, sn);
-      }
+      } while (++x <= x1 && (cD += cs * 256, cS -= sn * 256, eye_cell_in_view(cD >> 8, cS >> 8)));
     }
   }
 }
