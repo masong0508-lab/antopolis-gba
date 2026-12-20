@@ -1521,6 +1521,8 @@ static u8 tsel;                                    // NEW GAME rows: 0 LEVEL, 1 
 // ---------- MAP PICTURE: the whole world drawn into 12 x 12 BG tiles (96 x 96 pixels), palette bank 6 ----------
 // Used by the NEW GAME preview and the pause menu's MAP. Scale: 1, 2 or 3 pixels per cell so the map fills the box.
 #include "scout_map_axis.h"
+#include "scout_route.h"
+static void pd(u8 x, u8 y, u16 v, u8 p);
 #define MAPT 832                                   // BG tiles 832..975
 static u8 mv_m, mv_ox, mv_oy;                      // the longer side in cells (it fills 96 pixels), image offset in the box
 static void mv_pal(void) {
@@ -1537,29 +1539,34 @@ static u8 mv_cell(u8 cx2, u8 cy2) {                // the colour of one world ce
   if (food[cy2][cx2] && h) return 10;
   return (u8)(h == 0 ? 2 : h == 1 ? 3 : h == 2 ? 4 : 5);
 }
-/* Switching layers redraws only the living ants' pixels, not the 96x96
- * background. Sample the original map colour at the exact same pixel when
- * hiding; this preserves food, terrain and nest colours even under stacks. */
+static void mv_marker(u8 x, u8 y, u8 color) {
+  u8 px = (u8)scout_map_pixel_center(x, mv_ox, mv_m);
+  u8 py = (u8)scout_map_pixel_center(y, mv_oy, mv_m);
+  u8 sh = (u8)(4 * (px & 7));
+  u16 tile = (u16)(MAPT + (py >> 3) * 12 + (px >> 3));
+  volatile u32 *word = &TILE32[tile * 8 + (py & 7)];
+  u32 old = *word, updated = (old & ~(15u << sh)) | ((u32)color << sh);
+  if (old != updated) *word = updated;
+}
+/* Switching layers touches only the living ants' pixels. With exact
+ * projected centers the original pixel is the underlying cell color. */
 static void mv_ants(u8 show) {
   u8 i;
   for (i = 0; i < MAXA; i++) if (ant[i].alive) {
-    u8 ax = ant[i].x, ay = ant[i].y;
-    u8 px, py, sh, color;
-    u16 t;
-    u32 old, updated;
-    volatile u32 *word;
-    if (ax >= W || ay >= H) continue;
-    px = (u8)scout_map_pixel_center(ax, mv_ox, mv_m);
-    py = (u8)scout_map_pixel_center(ay, mv_oy, mv_m);
-    t = (u16)(MAPT + (py >> 3) * 12 + (px >> 3));
-    sh = (u8)(4 * (px & 7));
-    color = show ? (ant[i].team ? 9 : 8) :
-      mv_cell((u8)((px - mv_ox) * mv_m / 96), (u8)((py - mv_oy) * mv_m / 96));
-    word = &TILE32[t * 8 + (py & 7)];
-    old = *word;
-    updated = (old & ~(15u << sh)) | ((u32)color << sh);
-    if (old != updated) *word = updated;
+    u8 x = ant[i].x, y = ant[i].y;
+    if (x < W && y < H) mv_marker(x, y, show ? (ant[i].team ? 9 : 8) : mv_cell(x, y));
   }
+}
+/* Only Map Maker calls this, after its editor summary has a fresh dnp[0].
+ * The decreasing field bounds the trace; no changes to terrain or history. */
+static u8 mv_route(u8 show) {
+  u8 x = nestx[1], y = nesty[1], nx, ny;
+  if (dnp[0][y][x] == NOPATH) return 0;
+  while (scout_route_prev(&hgt[0][0], &dnp[0][0][0], MAXW, W, H, x, y, &nx, &ny)) {
+    x = nx; y = ny;
+    if (dnp[0][y][x]) mv_marker(x, y, show ? 12 : mv_cell(x, y));
+  }
+  return 1;
 }
 static void map_img(u8 col0, u8 row0, u8 objs) {  // draw it, with the tiles placed on BG1 at (col0, row0)
   u8 tx, ty, y, x, xs[96], ys[96]; u32 w;
@@ -1603,13 +1610,15 @@ static void mv_walk(u8 x, u8 y) {
   }
   if (col == 6) ps(7, 14, "BLOCKED", 8);
 }
-static void mv_layer_guide(u8 editor, u8 ants) {
+static void mv_layer_guide(u8 editor, u8 ants, u8 route, u8 queried) {
   u8 y, x;
   for (y = 17; y <= 18; y++) for (x = 1; x < 29; x++) BGMAP1[y * 32 + x] = 0;
   ps(1, 17, editor ? "MAP MAKER TERRAIN" : ants ? "SEL+R TERRAIN ONLY" : "SEL+R SHOW ANTS", 10);
-  ps(1, 18, !editor && ants ? "BLACK/RED ANTS  YELLOW FOOD" : "YELLOW FOOD  WHITE HOME", 3);
+  if (editor) ps(1, 18, route ? "SEL+R HIDE ROUTE  CYAN PATH" :
+      queried ? "NO NEST ROUTE" : "SEL+R SHOW NEST ROUTE", 3);
+  else ps(1, 18, ants ? "BLACK/RED ANTS  YELLOW FOOD" : "YELLOW FOOD  WHITE HOME", 3);
 }
-static void mv_locator(u8 x, u8 y) {
+static void mv_locator(u8 x, u8 y, u8 editor) {
   static const char *const labels[] = {"WATER", "SAND", "GRASS", "HILL"};
   u8 i, team;
   int sx = 9 * 8 + (int)scout_map_pixel_center(x, mv_ox, mv_m) - 8;
@@ -1622,20 +1631,27 @@ static void mv_locator(u8 x, u8 y) {
   ps(1, 15, "CELL", 10); pz(6, 15, (u8)(x + 1), 9); pc(8, 15, '/', 10); pz(9, 15, (u8)(y + 1), 9);
   ps(15, 15, label, 3);
   mv_walk(x, y);
+  if (editor) {
+    u16 steps = dnp[0][y][x];
+    for (i = 16; i < 29; i++) BGMAP1[i] = 0;
+    if (steps == NOPATH || !hgt[y][x]) ps(16, 0, "NO ROUTE HOME", 8);
+    else { ps(16, 0, "HOME:", 10); pd(22, 0, steps, 10); }
+  }
   spr(0, sx, sy, 20, 2, 0, 0); oam[1] |= 0x4000;
   oam_flush();
 }
 static void map_view(u8 editor) {                       // pause menu > MAP: inspect without moving the real cursor until A
   u16 k, p, prev = joy(), fr = 0;
-  u8 mx = cx, my = cy, rep = 0, ants = (u8)!editor, sel_used = 0;
+  u8 mx = cx, my = cy, rep = 0, ants = (u8)!editor, sel_used = 0, route = 0, queried = 0;
   hide_all(); vsync(); oam_flush();
   ov_fill(0, 0, 0, 19); ui_full();
   ps(1, 0, "THE WHOLE MAP", 9);
   map_img(9, 2, ants);
+  if (editor) BGPAL[96 + 12] = RGB(6,31,31);
   ps(1, 16, "L HOME  R RED  SEL ORIGIN", 10);
-  mv_layer_guide(editor, ants);
+  mv_layer_guide(editor, ants, route, queried);
   ps(1, 19, "\1 GO THERE  \2 BACK", 10);
-  vsync(); mv_locator(mx, my);
+  vsync(); mv_locator(mx, my, editor);
   for (;;) {
     u8 oldx = mx, oldy = my;
     u16 old = prev;
@@ -1646,10 +1662,18 @@ static void map_view(u8 editor) {                       // pause menu > MAP: ins
     } else rep = 0;
     if (p & (J_B | J_START)) break;
     if (p & J_SEL) sel_used = 0;
-    if (!editor && (k & J_SEL) && (p & J_R)) {
-      ants ^= 1;
-      mv_ants(ants);
-      mv_layer_guide(editor, ants);
+    if ((k & J_SEL) && (p & J_R)) {
+      if (editor) {
+        queried = (u8)(dnp[0][nesty[1]][nestx[1]] == NOPATH);
+        if (!queried) {
+          route ^= 1;
+          mv_route(route);
+        }
+      } else {
+        ants ^= 1;
+        mv_ants(ants);
+      }
+      mv_layer_guide(editor, ants, route, queried);
       sel_used = 1;
       continue;
     }
@@ -1663,7 +1687,7 @@ static void map_view(u8 editor) {                       // pause menu > MAP: ins
       if (p & J_DOWN && my < H - 1) my++;
     }
     if (p & J_A) { cx = mx; cy = my; follow(); sfx_spawn(); break; }
-    if (mx != oldx || my != oldy) mv_locator(mx, my);
+    if (mx != oldx || my != oldy) mv_locator(mx, my, editor);
   }
   hide_all(); vsync(); oam_flush();
   while (joy()) vsync();
@@ -3768,11 +3792,9 @@ typedef struct { s16 x, y; u16 tg; u8 hp, side, type, cd; } BAnt;
 EWRAM static union { MMHist hist; struct { BAnt ants[BMAX]; u16 alive[2][BMAX / 2]; } battle; } edit_battle;
 #define ehist (edit_battle.hist)
 typedef char edit_battle_fits[(sizeof(MMHist) <= sizeof(BAnt) * BMAX + sizeof(u16) * BMAX) ? 1 : -1];   // the UNDO pool never grows the block
-// Cache only the Map Maker menu's expensive summary. All edits occur
-// outside the menu except resize/clear, which invalidate it explicitly.
-// This adds four small bytes, not a map buffer or per-frame computation.
-static u8 em_dirty = 1, em_ok;
-static u16 em_berries;
+// Cache the berry census and home field until the authored map changes.
+static u8 em_dirty = 1;
+static u16 em_berries, em_distance;
 static void ed_nests_out(void) { ens[0] = nestx[0]; ens[1] = nesty[0]; ens[2] = nestx[1]; ens[3] = nesty[1]; }
 static void ed_snap(void) {                         // remember the map as it is now, just before it changes
   ed_nests_out(); mm_begin_edit(&ehist, &hgt[0][0], &food[0][0], MAXW, mw, mh, ens); epend = 0;
@@ -3814,6 +3836,7 @@ static u8 ed_cell(u8 x, u8 y, u8 op) {              // one tool on one cell; the
   u8 h = hgt[y][x], f = food[y][x];
   if (!mm_apply(&hgt[0][0], &food[0][0], MAXW, x, y, op, ens)) return 0;
   if (epend) { hgt[y][x] = h; food[y][x] = f; ed_snap(); mm_apply(&hgt[0][0], &food[0][0], MAXW, x, y, op, ens); }
+  em_dirty = 1;
   return 1;
 }
 static void ed_put(s8 x, s8 y) {                    // the current tool on one brush cell (RAISE and LOWER once per stroke)
@@ -3825,6 +3848,7 @@ static void ed_put(s8 x, s8 y) {                    // the current tool on one b
 }
 static void ed_stroke(void) {                       // a new press of A: nothing touched yet, nothing saved yet
   u8 x, y;
+  // A held stroke may switch into raise/lower even if it started as paint.
   for (y = 0; y < H; y++) for (x = 0; x < W; x++) gen_scratch.route.seen[y][x] = 0;
   epend = 1;
 }
@@ -3844,6 +3868,7 @@ static void ed_nest_at(u8 t, u8 x, u8 y) {
   nestx[t] = x; nesty[t] = y;
   if (!hgt[y][x]) hgt[y][x] = 2;
   food[y][x] = 0;
+  em_dirty = 1;
   ed_area((s8)ox, (s8)oy, 2); ed_area((s8)x, (s8)y, 2);
 }
 static void ed_paint(void) {
@@ -3927,7 +3952,7 @@ static void ed_new_land(u8 s) {
   for (i = 0; i < 2; i++) { if (!hgt[nesty[i]][nestx[i]]) hgt[nesty[i]][nestx[i]] = 2; food[nesty[i]][nestx[i]] = 0; }
   bfs(0);
   if (dnp[0][nesty[1]][nestx[1]] == NOPATH) path(nestx[0], nesty[0], nestx[1], nesty[1]);   // always a way from nest to nest
-  pdirty = 1;
+  pdirty = 1; em_dirty = 1;
 }
 static void ed_resize(u8 nw, u8 nh) {
   u8 x, y, i;
@@ -3957,14 +3982,16 @@ static void em_draw(u8 sel, u8 conf) {
     for (y = 0; y < H; y++) for (x = 0; x < W; x++)
       if (food[y][x] && hgt[y][x]) ++em_berries;
     bfs(0);
-    em_ok = dnp[0][nesty[1]][nestx[1]] != NOPATH;
+    em_distance = dnp[0][nesty[1]][nestx[1]];
     em_dirty = 0;
   }
   ov_fill(1, 3, 0, 19); ui_full();
   ps(2, 1, "MAP EDITOR", 9); ps(16, 1, "SIZE", 9); pn(21, 1, mw, 3); ps(24, 1, "X", 10); pn(26, 1, mh, 3);
   ps(2, 2, "BERRIES", 9); if (em_berries > 99u) ps(11, 2, "99+", 3); else pn(11, 2, (u8)em_berries, 3);
   if (em_berries > FOOD_PATCH_LIMIT) ps(14, 2, "16 REGROW SITES", 10);
-  ps(2, 3, "PATH", 9); ps(11, 3, em_ok ? "ANTS CAN WALK" : "NONE: GAME CUTS ONE", em_ok ? 13 : 8);
+  ps(2, 3, "PATH", 9);
+  if (em_distance == NOPATH) ps(11, 3, "NONE: GAME CUTS ONE", 8);
+  else { ps(11, 3, "ANTS CAN WALK", 13); pd(25, 3, em_distance, 10); }
   pm_rule(4);
   for (i = 0; i < EM_N; i++) {
     y = (u8)(5 + i);
@@ -3983,7 +4010,6 @@ static u8 ed_menu(void) {                           // 0 keep editing, 1 save + 
   u8 sel = 0, conf = 0, r = 255; u16 k, p, prev;
   hide_all(); vsync(); oam_flush();
   while (joy()) vsync();
-  em_dirty = 1; // opening after any painting/nest movement must recount
   em_draw(sel, conf); prev = 0;
   while (r == 255) {
     vsync(); k = joy(); p = k & ~prev; prev = k;
@@ -4053,7 +4079,7 @@ static u8 editor(void) {                            // returns 1 = play MY MAP n
     for (i = 0; i < npatch; i++) if (pfx[i] < W && pfy[i] < H && hgt[pfy[i]][pfx[i]]) food[pfy[i]][pfx[i]] = 1;
   }
   for (i = 0; i < MAXA; i++) ant[i].alive = 0;
-  mm_hist_clear(&ehist); epend = 0; enote = 0;
+  mm_hist_clear(&ehist); epend = 0; enote = 0; em_dirty = 1;
   cx = (u8)(nestx[0] + 2); cy = (u8)(nesty[0] - 2); if (cx >= W) cx = (u8)(W - 1);
   camx = 0; camy = (u8)(H - VH); follow(); scx = (s16)camx * 8; scy = (s16)camy * 8;
   win_all(); ov_clear(); ed_bar();
