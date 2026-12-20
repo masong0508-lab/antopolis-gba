@@ -1522,6 +1522,8 @@ static u8 tsel;                                    // NEW GAME rows: 0 LEVEL, 1 
 // Used by the NEW GAME preview and the pause menu's MAP. Scale: 1, 2 or 3 pixels per cell so the map fills the box.
 #include "scout_map_axis.h"
 #include "scout_route.h"
+#include "scout_crossing.h"
+#include "scout_map_pack.h"
 static void pd(u8 x, u8 y, u16 v, u8 p);
 #define MAPT 832                                   // BG tiles 832..975
 static u8 mv_m, mv_ox, mv_oy;                      // the longer side in cells (it fills 96 pixels), image offset in the box
@@ -1568,23 +1570,42 @@ static u8 mv_route(u8 show) {
   }
   return 1;
 }
+/* A crossing answer is cached under the same dirty bit as the editor's
+ * home field. Red-field search is on demand and is never used in play. */
+static ScoutCrossing mv_cross;
+static u8 mv_cross_state;                          // 0 unknown, 1 none, 2 found
+static const char *mv_find(u8 *mx, u8 *my) {
+  u8 x = nestx[1], y = nesty[1], nx, ny;
+  u16 length = dnp[0][y][x];
+  if (length != NOPATH) {
+    while (dnp[0][y][x] > length / 2 &&
+           scout_route_prev(&hgt[0][0], &dnp[0][0][0], MAXW, W, H, x, y, &nx, &ny)) {
+      x = nx; y = ny;
+    }
+    *mx = x; *my = y;
+    return "ROUTE MIDPOINT";
+  }
+  if (!mv_cross_state) {
+    bfs(1);
+    mv_cross_state = scout_crossing(&hgt[0][0], &dnp[0][0][0], &dnp[1][0][0],
+                                    MAXW, W, H, &mv_cross) ? 2 : 1;
+  }
+  if (mv_cross_state == 1) return "NO ONE CELL FIX";
+  *mx = mv_cross.x; *my = mv_cross.y;
+  if (mv_cross.height == 1) return "RAISE TO SAND";
+  return hgt[*my][*mx] < 2 ? "RAISE TO GRASS" : "LOWER TO GRASS";
+}
 static void map_img(u8 col0, u8 row0, u8 objs) {  // draw it, with the tiles placed on BG1 at (col0, row0)
-  u8 tx, ty, y, x, xs[96], ys[96]; u32 w;
+  u8 tx, ty, y, xs[96], ys[96], last = 254; u32 packed[12];
   mv_m = (u8)(W > H ? W : H);
   mv_ox = (u8)scout_map_axis(xs, W, mv_m);
   mv_oy = (u8)scout_map_axis(ys, H, mv_m);
   mv_pal();
-  for (ty = 0; ty < 12; ty++) {                    // fill tile rows directly from cached projected cell coordinates
+  for (ty = 0; ty < 12; ty++) {
     for (y = 0; y < 8; y++) {
       u8 cyy = ys[ty * 8 + y];
-      for (tx = 0; tx < 12; tx++) {
-        w = 0;
-        if (cyy != 255) for (x = 0; x < 8; x++) {
-          u8 cxx = xs[tx * 8 + x];
-          if (cxx != 255) w |= (u32)mv_cell(cxx, cyy) << (4 * x);
-        }
-        TILE32[(MAPT + ty * 12 + tx) * 8 + y] = w;
-      }
+      if (cyy != last) { scout_map_pack(packed, xs, cyy, mv_cell); last = cyy; }
+      for (tx = 0; tx < 12; tx++) TILE32[(MAPT + ty * 12 + tx) * 8 + y] = packed[tx];
     }
     for (tx = 0; tx < 12; tx++) BGMAP1[(row0 + ty) * 32 + col0 + tx] = (u16)((MAPT + ty * 12 + tx) | (6 << 12));
   }
@@ -1610,10 +1631,11 @@ static void mv_walk(u8 x, u8 y) {
   }
   if (col == 6) ps(7, 14, "BLOCKED", 8);
 }
-static void mv_layer_guide(u8 editor, u8 ants, u8 route, u8 queried) {
+static void mv_layer_guide(u8 editor, u8 ants, u8 route, u8 queried, const char *hint) {
   u8 y, x;
   for (y = 17; y <= 18; y++) for (x = 1; x < 29; x++) BGMAP1[y * 32 + x] = 0;
-  ps(1, 17, editor ? "MAP MAKER TERRAIN" : ants ? "SEL+R TERRAIN ONLY" : "SEL+R SHOW ANTS", 10);
+  ps(1, 17, editor ? hint ? hint : "MAP MAKER TERRAIN  SEL+L FIX" :
+      ants ? "SEL+R TERRAIN ONLY" : "SEL+R SHOW ANTS", 10);
   if (editor) ps(1, 18, route ? "SEL+R HIDE ROUTE  CYAN PATH" :
       queried ? "NO NEST ROUTE" : "SEL+R SHOW NEST ROUTE", 3);
   else ps(1, 18, ants ? "BLACK/RED ANTS  YELLOW FOOD" : "YELLOW FOOD  WHITE HOME", 3);
@@ -1643,13 +1665,14 @@ static void mv_locator(u8 x, u8 y, u8 editor) {
 static void map_view(u8 editor) {                       // pause menu > MAP: inspect without moving the real cursor until A
   u16 k, p, prev = joy(), fr = 0;
   u8 mx = cx, my = cy, rep = 0, ants = (u8)!editor, sel_used = 0, route = 0, queried = 0;
+  const char *hint = 0;
   hide_all(); vsync(); oam_flush();
   ov_fill(0, 0, 0, 19); ui_full();
   ps(1, 0, "THE WHOLE MAP", 9);
   map_img(9, 2, ants);
   if (editor) BGPAL[96 + 12] = RGB(6,31,31);
   ps(1, 16, "L HOME  R RED  SEL ORIGIN", 10);
-  mv_layer_guide(editor, ants, route, queried);
+  mv_layer_guide(editor, ants, route, queried, hint);
   ps(1, 19, "\1 GO THERE  \2 BACK", 10);
   vsync(); mv_locator(mx, my, editor);
   for (;;) {
@@ -1662,6 +1685,14 @@ static void map_view(u8 editor) {                       // pause menu > MAP: ins
     } else rep = 0;
     if (p & (J_B | J_START)) break;
     if (p & J_SEL) sel_used = 0;
+    if (editor && (k & J_SEL) && (p & J_L)) {
+      hint = mv_find(&mx, &my);
+      sel_used = 1;
+      vsync();
+      mv_layer_guide(editor, ants, route, queried, hint);
+      mv_locator(mx, my, editor);
+      continue;
+    }
     if ((k & J_SEL) && (p & J_R)) {
       if (editor) {
         queried = (u8)(dnp[0][nesty[1]][nestx[1]] == NOPATH);
@@ -1673,7 +1704,7 @@ static void map_view(u8 editor) {                       // pause menu > MAP: ins
         ants ^= 1;
         mv_ants(ants);
       }
-      mv_layer_guide(editor, ants, route, queried);
+      mv_layer_guide(editor, ants, route, queried, hint);
       sel_used = 1;
       continue;
     }
@@ -1687,7 +1718,10 @@ static void map_view(u8 editor) {                       // pause menu > MAP: ins
       if (p & J_DOWN && my < H - 1) my++;
     }
     if (p & J_A) { cx = mx; cy = my; follow(); sfx_spawn(); break; }
-    if (mx != oldx || my != oldy) mv_locator(mx, my, editor);
+    if (mx != oldx || my != oldy) {
+      if (hint) { hint = 0; mv_layer_guide(editor, ants, route, queried, hint); }
+      mv_locator(mx, my, editor);
+    }
   }
   hide_all(); vsync(); oam_flush();
   while (joy()) vsync();
@@ -3983,6 +4017,7 @@ static void em_draw(u8 sel, u8 conf) {
       if (food[y][x] && hgt[y][x]) ++em_berries;
     bfs(0);
     em_distance = dnp[0][nesty[1]][nestx[1]];
+    mv_cross_state = 0;
     em_dirty = 0;
   }
   ov_fill(1, 3, 0, 19); ui_full();
@@ -4055,6 +4090,7 @@ static void ed_help(void) {                         // HELP: every Map Maker but
   ps(2, 14, "FILL: PAINTS A WHOLE PATCH", 3);
   ps(2, 15, "MIRROR: PAINTS BOTH SIDES", 3);
   ps(2, 16, "NEW LAND: MAKES A FRESH MAP", 3);
+  ps(2, 17, "MAP: SEL+L FINDS CROSSINGS", 10);
   ps(2, 18, "\1 OR \2: BACK", 10);
   wait_keys(J_A | J_B | J_START);
   while (joy()) vsync();

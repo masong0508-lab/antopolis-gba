@@ -83,6 +83,7 @@ jobs:
           python3 -u tools/test_editor_roundtrip.py build/empire-ants.gba "$CORE" --out build/link-smoke/editor 2>build/link-smoke/editor-serial.log
           python3 -u tools/test_scout_map_rom.py build/empire-ants.gba "$CORE" build/link-smoke/scout-map 2>build/link-smoke/scout-map-serial.log
           python3 -u tools/test_blueprint_route_rom.py build/empire-ants.gba "$CORE" build/link-smoke/blueprint-route 2>build/link-smoke/blueprint-route-serial.log
+          python3 -u tools/test_blueprint_crossing_rom.py build/empire-ants.gba "$CORE" build/link-smoke/blueprint-crossing 2>build/link-smoke/blueprint-crossing-serial.log
           python3 -u tools/test_editor_roundtrip.py build/empire-ants.gba "$CORE" --tall --out build/link-smoke/editor-tall 2>build/link-smoke/editor-tall-serial.log
           python3 -u tools/test_editor_nest_resize.py build/empire-ants.gba "$CORE" --out build/link-smoke/editor-nests 2>build/link-smoke/editor-nests-serial.log
           python3 -u tools/test_campaign_menu.py build/empire-ants.gba "$CORE" --out build/link-smoke/campaign 2>build/link-smoke/campaign-serial.log
