@@ -2166,22 +2166,37 @@ IWRAMF static void floor_map(volatile u16 *m) {
 }
 // Patch a span without touching the unchanged byte beside it. A GBA
 // affine map is byte-indexed but VRAM only supports halfword writes.
-static void floor_patch_span(s16 y, s16 first, s16 last) {
+IWRAMF static void floor_patch_span(s16 y, s16 first, s16 last) {
   s16 row = y - foy, lo = fox > 0 ? fox : 0, hi = fox + 63;
   s16 x;
+  volatile u16 *dst;
+  u16 old, value;
   if (y < 0 || y >= H || row < 0 || row >= 64) return;
   if (hi >= W) hi = W - 1;
   if (first < lo) first = lo;
   if (last > hi) last = hi;
-  for (x = first; x <= last;) {
-    u16 col = (u16)(x - fox), addr = (u16)(row * 32 + col / 2);
-    u16 old = EYE_FLOOR_MAP[addr], value = old;
-    do {
-      u16 shift = (u16)(((x - fox) & 1) * 8);
-      value = (u16)((value & ~(0xFFu << shift)) | ((u16)floor_cell((u8)x, (u8)y) << shift));
-      x++;
-    } while (x <= last && ((x - fox) & 1));
-    if (value != old) EYE_FLOOR_MAP[addr] = value;
+  if (first > last) return;
+
+  x = first;
+  dst = EYE_FLOOR_MAP + row * 32 + (x - fox) / 2;
+  if ((x - fox) & 1) {
+    // Preserve the preceding tile in the halfword at the left boundary.
+    old = *dst;
+    value = (u16)((u16)(old & 0x00FFu) | ((u16)floor_cell((u8)x, (u8)y) << 8));
+    if (value != old) *dst = value;
+    ++dst; ++x;
+  }
+  while (x < last) {
+    // Both bytes are dirty, so neither requires a variable mask or shift.
+    value = (u16)(floor_cell((u8)x, (u8)y) | ((u16)floor_cell((u8)(x + 1), (u8)y) << 8));
+    old = *dst;
+    if (value != old) *dst = value;
+    ++dst; x += 2;
+  }
+  if (x == last) {
+    old = *dst;
+    value = (u16)((u16)(old & 0xFF00u) | floor_cell((u8)x, (u8)y));
+    if (value != old) *dst = value;
   }
 }
 static void floor_changed(u8 wx, u8 wy) {
