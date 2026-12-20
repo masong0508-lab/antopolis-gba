@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include "scout_crossing.h"
+#include "scout_route.h"
 
 #define S 12
 static uint8_t ground[S*S];
@@ -55,6 +56,27 @@ static void compare(unsigned w,unsigned h,unsigned home,unsigned red) {
     assert(scout_crossing(ground,p1,p2,S,w,h,&actual)==(best<4));
     if(best<4){
         assert(actual.x==expect.x&&actual.y==expect.y&&actual.height==expect.height&&actual.steps==expect.steps);
+        unsigned team, total=0;
+        const uint16_t *fields[]={p1,p2};
+        const unsigned nests[]={home,red};
+        for(team=0;team<2;team++) {
+            uint8_t nx,ny,x0,y0;
+            unsigned at;
+            assert(scout_crossing_arm(ground,fields[team],S,w,h,&actual,&nx,&ny));
+            assert((nx==actual.x&&(ny+1==actual.y||ny==actual.y+1))||
+                   (ny==actual.y&&(nx+1==actual.x||nx==actual.x+1)));
+            at=ny*S+nx;
+            assert(ground[at] && ground[at]+1>=actual.height && actual.height+1>=ground[at]);
+            total+=fields[team][at]+1;
+            while(fields[team][ny*S+nx]){
+                assert(nx!=actual.x||ny!=actual.y);
+                assert(scout_route_prev(ground,fields[team],S,w,h,nx,ny,&x0,&y0));
+                assert(fields[team][ny*S+nx]==fields[team][y0*S+x0]+1);
+                nx=x0; ny=y0;
+            }
+            assert((unsigned)ny*S+nx==nests[team]);
+        }
+        assert(total==expect.steps);
         repairs++;
     }else impossibles++;
     checked++;

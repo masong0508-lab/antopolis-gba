@@ -51,4 +51,26 @@ static inline int scout_crossing(const uint8_t *ground, const uint16_t *home,
     }
     return best < 4;
 }
+/* The proposed cell is not actually painted. Select the legal first step
+ * for its proposed height, then the caller can follow the unmodified field
+ * all the way downhill. Match the crossing scan's stable tie order. */
+static inline int scout_crossing_arm(const uint8_t *ground, const uint16_t *field,
+                                     unsigned stride, unsigned width, unsigned rows,
+                                     const ScoutCrossing *cross, uint8_t *ox, uint8_t *oy)
+{
+    static const int8_t dx[] = {0, -1, 1, 0}, dy[] = {-1, 0, 0, 1};
+    unsigned i, best = UINT16_MAX;
+    for (i = 0; i < 4; ++i) {
+        int x = cross->x + dx[i], y = cross->y + dy[i];
+        unsigned at, g;
+        if (x < 0 || y < 0 || (unsigned)x >= width || (unsigned)y >= rows) continue;
+        at = (unsigned)y * stride + (unsigned)x;
+        g = ground[at];
+        if (!g || g + 1 < cross->height || cross->height + 1u < g || field[at] >= best) continue;
+        best = field[at];
+        *ox = (uint8_t)x;
+        *oy = (uint8_t)y;
+    }
+    return best != UINT16_MAX;
+}
 #endif

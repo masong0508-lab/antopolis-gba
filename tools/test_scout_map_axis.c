@@ -8,7 +8,7 @@ int main(void) {
         for (height = 1; height <= 96; ++height) {
             unsigned side = width > height ? width : height;
             unsigned n, x, col;
-            unsigned char samples[96];
+            unsigned char samples[96], lookup[96];
             for (n = 0; n < 2; ++n) {
                 unsigned cells = n ? height : width;
                 unsigned pad = (96 - cells * 96 / side) / 2;
@@ -25,9 +25,10 @@ int main(void) {
                     }
                     ++checks;
                 }
+                scout_map_centers(samples, lookup);
                 for (col = 0; col < cells; ++col) {
                     x = scout_map_pixel_center(col, pad, side);
-                    assert(x < 96 && samples[x] == col);
+                    assert(x < 96 && samples[x] == col && lookup[col] == x);
                     ++centers;
                 }
             }

@@ -29,4 +29,18 @@ static inline unsigned scout_map_pixel_center(unsigned cell, unsigned pad, unsig
     unsigned last_exclusive = ((cell + 1) * 96 + side - 1) / side;
     return pad + (first + last_exclusive - 1) / 2;
 }
+/* Reuse the actual projected spans. Draw long map overlays without two
+ * divisions per coordinate for every point (same marker pixels). */
+static inline void scout_map_centers(const unsigned char samples[96],
+                                     unsigned char centers[96])
+{
+    unsigned start = 0, end;
+    while (start < 96) {
+        unsigned cell = samples[start];
+        end = start + 1;
+        while (end < 96 && samples[end] == cell) ++end;
+        if (cell < 96) centers[cell] = (unsigned char)((start + end - 1) / 2);
+        start = end;
+    }
+}
 #endif

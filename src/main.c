@@ -1526,7 +1526,7 @@ static u8 tsel;                                    // NEW GAME rows: 0 LEVEL, 1 
 #include "scout_map_pack.h"
 static void pd(u8 x, u8 y, u16 v, u8 p);
 #define MAPT 832                                   // BG tiles 832..975
-static u8 mv_m, mv_ox, mv_oy;                      // the longer side in cells (it fills 96 pixels), image offset in the box
+static u8 mv_cx[96], mv_cy[96];                    // projected centers for terrain markers and cursor
 static void mv_pal(void) {
   static const u16 MP[16] = {0, RGB(3,2,1), RGB(4,9,20), RGB(26,23,13), RGB(8,19,6), RGB(17,12,7), RGB(31,31,31), RGB(31,5,4),
     RGB(2,2,4), RGB(31,10,8), RGB(31,27,6), RGB(26,20,4), RGB(10,8,6), RGB(6,14,28), RGB(12,24,9), RGB(31,31,12)};
@@ -1542,8 +1542,8 @@ static u8 mv_cell(u8 cx2, u8 cy2) {                // the colour of one world ce
   return (u8)(h == 0 ? 2 : h == 1 ? 3 : h == 2 ? 4 : 5);
 }
 static void mv_marker(u8 x, u8 y, u8 color) {
-  u8 px = (u8)scout_map_pixel_center(x, mv_ox, mv_m);
-  u8 py = (u8)scout_map_pixel_center(y, mv_oy, mv_m);
+  u8 px = mv_cx[x];
+  u8 py = mv_cy[y];
   u8 sh = (u8)(4 * (px & 7));
   u16 tile = (u16)(MAPT + (py >> 3) * 12 + (px >> 3));
   volatile u32 *word = &TILE32[tile * 8 + (py & 7)];
@@ -1574,6 +1574,20 @@ static u8 mv_route(u8 show) {
  * home field. Red-field search is on demand and is never used in play. */
 static ScoutCrossing mv_cross;
 static u8 mv_cross_state;                          // 0 unknown, 1 none, 2 found
+static void mv_plan(u8 show) {
+  u8 team, x, y, nx, ny;
+  for (team = 0; team < 2; ++team) {
+    const u16 *field = &dnp[team][0][0];
+    if (!scout_crossing_arm(&hgt[0][0], field, MAXW, W, H, &mv_cross, &x, &y)) continue;
+    while (dnp[team][y][x]) {
+      mv_marker(x, y, show ? 13 : mv_cell(x, y));
+      if (!scout_route_prev(&hgt[0][0], field, MAXW, W, H, x, y, &nx, &ny)) break;
+      x = nx; y = ny;
+    }
+  }
+  x = mv_cross.x; y = mv_cross.y;
+  mv_marker(x, y, show ? 15 : mv_cell(x, y));
+}
 static const char *mv_find(u8 *mx, u8 *my) {
   u8 x = nestx[1], y = nesty[1], nx, ny;
   u16 length = dnp[0][y][x];
@@ -1597,9 +1611,11 @@ static const char *mv_find(u8 *mx, u8 *my) {
 }
 static void map_img(u8 col0, u8 row0, u8 objs) {  // draw it, with the tiles placed on BG1 at (col0, row0)
   u8 tx, ty, y, xs[96], ys[96], last = 254; u32 packed[12];
-  mv_m = (u8)(W > H ? W : H);
-  mv_ox = (u8)scout_map_axis(xs, W, mv_m);
-  mv_oy = (u8)scout_map_axis(ys, H, mv_m);
+  u8 side = (u8)(W > H ? W : H);
+  scout_map_axis(xs, W, side);
+  scout_map_axis(ys, H, side);
+  scout_map_centers(xs, mv_cx);
+  scout_map_centers(ys, mv_cy);
   mv_pal();
   for (ty = 0; ty < 12; ty++) {
     for (y = 0; y < 8; y++) {
@@ -1631,20 +1647,20 @@ static void mv_walk(u8 x, u8 y) {
   }
   if (col == 6) ps(7, 14, "BLOCKED", 8);
 }
-static void mv_layer_guide(u8 editor, u8 ants, u8 route, u8 queried, const char *hint) {
+static void mv_layer_guide(u8 editor, u8 ants, u8 route, u8 queried, u8 plan_seen, u8 plan, const char *hint) {
   u8 y, x;
   for (y = 17; y <= 18; y++) for (x = 1; x < 29; x++) BGMAP1[y * 32 + x] = 0;
   ps(1, 17, editor ? hint ? hint : "MAP MAKER TERRAIN  SEL+L FIX" :
       ants ? "SEL+R TERRAIN ONLY" : "SEL+R SHOW ANTS", 10);
-  if (editor) ps(1, 18, route ? "SEL+R HIDE ROUTE  CYAN PATH" :
+  if (editor) ps(1, 18, plan_seen ? (plan ? "SEL+R HIDE PLAN  LILAC PATH" : "SEL+R SHOW PLAN") : route ? "SEL+R HIDE ROUTE  CYAN PATH" :
       queried ? "NO NEST ROUTE" : "SEL+R SHOW NEST ROUTE", 3);
   else ps(1, 18, ants ? "BLACK/RED ANTS  YELLOW FOOD" : "YELLOW FOOD  WHITE HOME", 3);
 }
-static void mv_locator(u8 x, u8 y, u8 editor) {
+static void mv_locator(u8 x, u8 y, u8 editor, u8 plan) {
   static const char *const labels[] = {"WATER", "SAND", "GRASS", "HILL"};
   u8 i, team;
-  int sx = 9 * 8 + (int)scout_map_pixel_center(x, mv_ox, mv_m) - 8;
-  int sy = 2 * 8 + (int)scout_map_pixel_center(y, mv_oy, mv_m) - 8;
+  int sx = 9 * 8 + (int)mv_cx[x] - 8;
+  int sy = 2 * 8 + (int)mv_cy[y] - 8;
   const char *label = labels[hgt[y][x]];
   if (food[y][x] && hgt[y][x]) label = "FOOD PATCH";
   for (team = 0; team < 2; team++)
@@ -1655,8 +1671,10 @@ static void mv_locator(u8 x, u8 y, u8 editor) {
   mv_walk(x, y);
   if (editor) {
     u16 steps = dnp[0][y][x];
-    for (i = 16; i < 29; i++) BGMAP1[i] = 0;
-    if (steps == NOPATH || !hgt[y][x]) ps(16, 0, "NO ROUTE HOME", 8);
+    for (i = 15; i < 29; i++) BGMAP1[i] = 0;
+    if (plan && x == mv_cross.x && y == mv_cross.y) {
+      ps(15, 0, "IF BUILT:", 10); pd(25, 0, mv_cross.steps, 10);
+    } else if (steps == NOPATH || !hgt[y][x]) ps(16, 0, "NO ROUTE HOME", 8);
     else { ps(16, 0, "HOME:", 10); pd(22, 0, steps, 10); }
   }
   spr(0, sx, sy, 20, 2, 0, 0); oam[1] |= 0x4000;
@@ -1666,15 +1684,16 @@ static void map_view(u8 editor) {                       // pause menu > MAP: ins
   u16 k, p, prev = joy(), fr = 0;
   u8 mx = cx, my = cy, rep = 0, ants = (u8)!editor, sel_used = 0, route = 0, queried = 0;
   const char *hint = 0;
+  u8 plan_seen = 0, plan = 0;
   hide_all(); vsync(); oam_flush();
   ov_fill(0, 0, 0, 19); ui_full();
   ps(1, 0, "THE WHOLE MAP", 9);
   map_img(9, 2, ants);
-  if (editor) BGPAL[96 + 12] = RGB(6,31,31);
+  if (editor) { BGPAL[96 + 12] = RGB(6,31,31); BGPAL[96 + 13] = RGB(26,15,31); }
   ps(1, 16, "L HOME  R RED  SEL ORIGIN", 10);
-  mv_layer_guide(editor, ants, route, queried, hint);
+  mv_layer_guide(editor, ants, route, queried, plan_seen, plan, hint);
   ps(1, 19, "\1 GO THERE  \2 BACK", 10);
-  vsync(); mv_locator(mx, my, editor);
+  vsync(); mv_locator(mx, my, editor, plan_seen);
   for (;;) {
     u8 oldx = mx, oldy = my;
     u16 old = prev;
@@ -1689,12 +1708,14 @@ static void map_view(u8 editor) {                       // pause menu > MAP: ins
       hint = mv_find(&mx, &my);
       sel_used = 1;
       vsync();
-      mv_layer_guide(editor, ants, route, queried, hint);
-      mv_locator(mx, my, editor);
+      if (mv_cross_state == 2 && !plan) { plan_seen = plan = 1; mv_plan(1); }
+      mv_layer_guide(editor, ants, route, queried, plan_seen, plan, hint);
+      mv_locator(mx, my, editor, plan_seen);
       continue;
     }
     if ((k & J_SEL) && (p & J_R)) {
-      if (editor) {
+      if (editor && plan_seen) { plan ^= 1; mv_plan(plan); }
+      else if (editor) {
         queried = (u8)(dnp[0][nesty[1]][nestx[1]] == NOPATH);
         if (!queried) {
           route ^= 1;
@@ -1704,7 +1725,7 @@ static void map_view(u8 editor) {                       // pause menu > MAP: ins
         ants ^= 1;
         mv_ants(ants);
       }
-      mv_layer_guide(editor, ants, route, queried, hint);
+      mv_layer_guide(editor, ants, route, queried, plan_seen, plan, hint);
       sel_used = 1;
       continue;
     }
@@ -1719,8 +1740,8 @@ static void map_view(u8 editor) {                       // pause menu > MAP: ins
     }
     if (p & J_A) { cx = mx; cy = my; follow(); sfx_spawn(); break; }
     if (mx != oldx || my != oldy) {
-      if (hint) { hint = 0; mv_layer_guide(editor, ants, route, queried, hint); }
-      mv_locator(mx, my, editor);
+      if (hint) { hint = 0; mv_layer_guide(editor, ants, route, queried, plan_seen, plan, hint); }
+      mv_locator(mx, my, editor, plan_seen);
     }
   }
   hide_all(); vsync(); oam_flush();

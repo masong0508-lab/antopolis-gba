@@ -6,13 +6,14 @@ from pathlib import Path
 from linked_smoke import A, B, L, R, SELECT
 from test_blueprint_route_rom import blueprint, map_editor_menu, open_editor, text_at
 from test_editor_roundtrip import EditorEmulator, fixture
+from test_scout_map_rom import map_pixels
 
 
-def p1(e,*buttons):
+def p1(e,*buttons,released=16):
     e.keys=[set(buttons),set()]
     e.tick(4)
     e.keys=[set(),set()]
-    e.tick(16)
+    e.tick(released)
 
 
 def run(a, thick=False):
@@ -39,6 +40,17 @@ def run(a, thick=False):
             text_at(e,0,6,15,"17","first minimum route column")
             text_at(e,0,9,15,"06","row-major tie chooses shortest earliest crossing")
             text_at(e,0,15,15,"WATER","proposal has not painted water")
+            text_at(e,0,15,0,"IF BUILT: 0108","projected shortest route length")
+            text_at(e,0,1,18,"SEL+R HIDE PLAN","preview legend")
+            planned = map_pixels(e)
+            p1(e,SELECT,R,released=100)
+            text_at(e,0,1,18,"SEL+R SHOW PLAN","preview hidden independently")
+            plain = map_pixels(e)
+            assert planned[:len(planned)//2] != plain[:len(plain)//2]
+            assert planned[len(planned)//2:] == plain[len(plain)//2:]
+            e.snapshot("plan-hidden-vs-midpoint")
+            p1(e,SELECT,R,released=100)
+            assert map_pixels(e) == planned
             e.snapshot("crossing-vs-midpoint")
             e.press(B)  # cancel a suggestion; reopen should choose same location
             map_editor_menu(e)
@@ -106,4 +118,4 @@ if __name__=="__main__":
     run(args)
     run(args, True)
     cliff_case(args)
-    print("mGBA Blueprint crossings PASS: midpoint, precise ford suggestion, manual build, impossible case, exact saved bytes")
+    print("mGBA Blueprint crossings PASS: midpoint, read-only plan overlay/toggle, manual ford/ramp, impossible case, exact saved bytes")
