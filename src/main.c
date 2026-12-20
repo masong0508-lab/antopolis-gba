@@ -1537,8 +1537,32 @@ static u8 mv_cell(u8 cx2, u8 cy2) {                // the colour of one world ce
   if (food[cy2][cx2] && h) return 10;
   return (u8)(h == 0 ? 2 : h == 1 ? 3 : h == 2 ? 4 : 5);
 }
+/* Switching layers redraws only the living ants' pixels, not the 96x96
+ * background. Sample the original map colour at the exact same pixel when
+ * hiding; this preserves food, terrain and nest colours even under stacks. */
+static void mv_ants(u8 show) {
+  u8 i;
+  for (i = 0; i < MAXA; i++) if (ant[i].alive) {
+    u8 ax = ant[i].x, ay = ant[i].y;
+    u8 px, py, sh, color;
+    u16 t;
+    u32 old, updated;
+    volatile u32 *word;
+    if (ax >= W || ay >= H) continue;
+    px = (u8)scout_map_pixel_center(ax, mv_ox, mv_m);
+    py = (u8)scout_map_pixel_center(ay, mv_oy, mv_m);
+    t = (u16)(MAPT + (py >> 3) * 12 + (px >> 3));
+    sh = (u8)(4 * (px & 7));
+    color = show ? (ant[i].team ? 9 : 8) :
+      mv_cell((u8)((px - mv_ox) * mv_m / 96), (u8)((py - mv_oy) * mv_m / 96));
+    word = &TILE32[t * 8 + (py & 7)];
+    old = *word;
+    updated = (old & ~(15u << sh)) | ((u32)color << sh);
+    if (old != updated) *word = updated;
+  }
+}
 static void map_img(u8 col0, u8 row0, u8 objs) {  // draw it, with the tiles placed on BG1 at (col0, row0)
-  u8 tx, ty, y, x, i, xs[96], ys[96]; u32 w;
+  u8 tx, ty, y, x, xs[96], ys[96]; u32 w;
   mv_m = (u8)(W > H ? W : H);
   mv_ox = (u8)scout_map_axis(xs, W, mv_m);
   mv_oy = (u8)scout_map_axis(ys, H, mv_m);
@@ -1557,21 +1581,39 @@ static void map_img(u8 col0, u8 row0, u8 objs) {  // draw it, with the tiles pla
     }
     for (tx = 0; tx < 12; tx++) BGMAP1[(row0 + ty) * 32 + col0 + tx] = (u16)((MAPT + ty * 12 + tx) | (6 << 12));
   }
-  if (objs) for (i = 0; i < MAXA; i++) if (ant[i].alive) {        // ants: one dot each (written straight into the tiles)
-    u8 px = (u8)(mv_ox + (ant[i].x * 2 + 1) * 48 / mv_m), py = (u8)(mv_oy + (ant[i].y * 2 + 1) * 48 / mv_m);
-    u16 t = (u16)(MAPT + (py >> 3) * 12 + (px >> 3)); u8 sh = (u8)(4 * (px & 7));
-    TILE32[t * 8 + (py & 7)] = (TILE32[t * 8 + (py & 7)] & ~(15u << sh)) | ((u32)(ant[i].team ? 9 : 8) << sh);
-  }
+  if (objs) mv_ants(1);
 }
 // the random number state, saved so the NEW GAME preview is exactly the map you then play
 static u32 snap_rs, snap_mst[10]; static u8 snap_mpi;
 static void snap_take(void) { u8 i; snap_rs = rs; for (i = 0; i < 10; i++) snap_mst[i] = mst[i]; snap_mpi = mpi; }
 static void snap_put(void) { u8 i; rs = snap_rs; for (i = 0; i < 10; i++) mst[i] = snap_mst[i]; mpi = snap_mpi; }
+static void mv_walk(u8 x, u8 y) {
+  static const char *const headings[4] = {"UP", "DOWN", "LEFT", "RIGHT"};
+  static const u8 dirs[4] = {3, 2, 1, 0}; // DX/DY order is right, left, down, up
+  u8 i, col = 6;
+  for (i = 1; i < 29; i++) BGMAP1[14 * 32 + i] = 0;
+  ps(1, 14, "WALK:", 10);
+  if (hgt[y][x]) for (i = 0; i < 4; i++) {
+    u8 d = dirs[i];
+    if (can_go(x, y, DX[d], DY[d])) {
+      col++;
+      ps(col, 14, headings[i], 3);
+      col += blen2(headings[i]);
+    }
+  }
+  if (col == 6) ps(7, 14, "BLOCKED", 8);
+}
+static void mv_layer_guide(u8 editor, u8 ants) {
+  u8 y, x;
+  for (y = 17; y <= 18; y++) for (x = 1; x < 29; x++) BGMAP1[y * 32 + x] = 0;
+  ps(1, 17, editor ? "MAP MAKER TERRAIN" : ants ? "SEL+R TERRAIN ONLY" : "SEL+R SHOW ANTS", 10);
+  ps(1, 18, !editor && ants ? "BLACK/RED ANTS  YELLOW FOOD" : "YELLOW FOOD  WHITE HOME", 3);
+}
 static void mv_locator(u8 x, u8 y) {
   static const char *const labels[] = {"WATER", "SAND", "GRASS", "HILL"};
   u8 i, team;
-  int sx = 9 * 8 + mv_ox + (x * 2 + 1) * 48 / mv_m - 8;
-  int sy = 2 * 8 + mv_oy + (y * 2 + 1) * 48 / mv_m - 8;
+  int sx = 9 * 8 + (int)scout_map_pixel_center(x, mv_ox, mv_m) - 8;
+  int sy = 2 * 8 + (int)scout_map_pixel_center(y, mv_oy, mv_m) - 8;
   const char *label = labels[hgt[y][x]];
   if (food[y][x] && hgt[y][x]) label = "FOOD PATCH";
   for (team = 0; team < 2; team++)
@@ -1579,31 +1621,41 @@ static void mv_locator(u8 x, u8 y) {
   for (i = 1; i < 29; i++) BGMAP1[15 * 32 + i] = 0;
   ps(1, 15, "CELL", 10); pz(6, 15, (u8)(x + 1), 9); pc(8, 15, '/', 10); pz(9, 15, (u8)(y + 1), 9);
   ps(15, 15, label, 3);
+  mv_walk(x, y);
   spr(0, sx, sy, 20, 2, 0, 0); oam[1] |= 0x4000;
   oam_flush();
 }
-static void map_view(void) {                       // pause menu > MAP: inspect without moving the real cursor until A
+static void map_view(u8 editor) {                       // pause menu > MAP: inspect without moving the real cursor until A
   u16 k, p, prev = joy(), fr = 0;
-  u8 mx = cx, my = cy, rep = 0;
+  u8 mx = cx, my = cy, rep = 0, ants = (u8)!editor, sel_used = 0;
   hide_all(); vsync(); oam_flush();
   ov_fill(0, 0, 0, 19); ui_full();
   ps(1, 0, "THE WHOLE MAP", 9);
-  map_img(9, 2, 1);
+  map_img(9, 2, ants);
   ps(1, 16, "L HOME  R RED  SEL ORIGIN", 10);
-  ps(1, 17, "BLACK: YOUR ANTS  RED: FOES", 3); ps(1, 18, "YELLOW: FOOD  WHITE: HOME", 3);
+  mv_layer_guide(editor, ants);
   ps(1, 19, "\1 GO THERE  \2 BACK", 10);
   vsync(); mv_locator(mx, my);
   for (;;) {
     u8 oldx = mx, oldy = my;
+    u16 old = prev;
     vsync(); fr++; k = joy(); p = k & ~prev; prev = k;
     if (k & (J_UP | J_DOWN | J_LEFT | J_RIGHT)) {
       if (rep < 13u) ++rep;
       if (rep > 12u && (fr & 1)) p |= k & (J_UP | J_DOWN | J_LEFT | J_RIGHT);
     } else rep = 0;
     if (p & (J_B | J_START)) break;
-    if (p & J_L) { mx = nestx[0]; my = nesty[0]; }
+    if (p & J_SEL) sel_used = 0;
+    if (!editor && (k & J_SEL) && (p & J_R)) {
+      ants ^= 1;
+      mv_ants(ants);
+      mv_layer_guide(editor, ants);
+      sel_used = 1;
+      continue;
+    }
+    if ((old & J_SEL) && !(k & J_SEL) && !sel_used) { mx = cx; my = cy; }
+    else if (p & J_L) { mx = nestx[0]; my = nesty[0]; }
     else if (p & J_R) { mx = nestx[1]; my = nesty[1]; }
-    else if (p & J_SEL) { mx = cx; my = cy; }
     else {
       if (p & J_LEFT && mx) mx--;
       if (p & J_RIGHT && mx < W - 1) mx++;
@@ -3308,7 +3360,7 @@ static void pause_menu(void) {
       case 2: pm_do = 2; run = 0; break;
       case 3: options_screen(); if (!nomus && !mus_on) music_start(); pm_draw(); for (i = 0; i < 16; i++) BGPAL[96 + i] = BGPAL[i]; prev = joy(); break;
       case 4: help_show(); pm_draw(); prev = joy(); break;
-      case 5: map_view(); run = 0; break;
+      case 5: map_view(0); run = 0; break;
       case PM_MUS: nomus ^= 1; opt[O_MUSIC] = nomus; if (nomus) music_stop(); else music_start(); sfx_mana(); break;
       case PM_SPD: spd_next((p & J_L) ? -1 : 1); sfx_mana(); break;
       default: conf = 1; sfx_deny(); break;
@@ -4047,7 +4099,7 @@ static u8 editor(void) {                            // returns 1 = play MY MAP n
     else if ((k & J_A) && (ebr || etool >= ET_NEST) && (mx != cx || my != cy)) ed_paint();
     if (p & J_START) {
       r = ed_menu();
-      if (r == 4) map_view(); else if (r == 5) ed_help();
+      if (r == 4) map_view(1); else if (r == 5) ed_help();
       if (r == 0 || r >= 4) { ov_clear(); ed_bar(); follow(); scx = (s16)camx * 8; scy = (s16)camy * 8; win_all(); prev = joy(); continue; }
       if (r == 1 || r == 2) ed_store();
       res = r;
