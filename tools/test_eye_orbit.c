@@ -3,6 +3,11 @@
 #include <stdio.h>
 #include "../src/eye_orbit.h"
 int main(void) {
+    for (uint16_t pad = 0; pad < 1024; ++pad) {
+        uint16_t got = eye_neutral_pair(pad, 0x30u);
+        if (got != ((pad & 0x30u) == 0x30u ? pad ^ 0x30u : pad)) return 1;
+    }
+
     EyeOrbit o = {0,0};
     EyePosition p;
     int32_t d;

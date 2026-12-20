@@ -2795,10 +2795,14 @@ static void eye(void) {                              // play as one of your ants
     if (p & J_START) break;
     if (dead && !--dead) break;
     if (over) break;
+    u16 controls = eye_neutral_pair(k, J_LEFT | J_RIGHT);
+    controls = eye_neutral_pair(controls, J_UP | J_DOWN);
+    controls = eye_neutral_pair(controls, J_L | J_R);
     u8 camera_input = eye_orbit_input(&orbit, chase, (k & J_SEL) != 0, (p & J_SEL) != 0,
                                       (k & J_LEFT) != 0, (k & J_RIGHT) != 0,
-                                      (k & (J_UP | J_DOWN | J_LEFT | J_RIGHT | J_L | J_R)) != 0);
+                                      (controls & (J_UP | J_DOWN | J_LEFT | J_RIGHT | J_L | J_R)) != 0);
     if (camera_input == EYE_ORBIT_CAMERA) { k = 0; p = 0; }
+    else k = controls;
     if (camera_input == EYE_ORBIT_SWITCH && !dead) {   // tap Select to switch the worker
       i = 0; do { vi = (vi == MAXA) ? 0 : vi + 1; } while (!vok(vi) && ++i <= MAXA);
       if (vi < MAXA) { px = (s32)ant[vi].x * 256 + 128; py = (s32)ant[vi].y * 256 + 128; eye_ctl = vi; php = 3; } else { eye_ctl = 255; px = (s32)nestx[0] * 256 + 128; py = (s32)nesty[0] * 256 + 128; }

@@ -6,7 +6,7 @@ from collections import deque
 import math
 import pathlib
 import struct
-from linked_smoke import A, B, SELECT, START, LEFT, RIGHT, UP
+from linked_smoke import A, B, SELECT, START, LEFT, RIGHT, UP, DOWN, L, R
 from test_editor_roundtrip import EditorEmulator
 from test_eye_terrain import Symbols, ReadOnlyState, options_fixture, pilots
 
@@ -90,11 +90,34 @@ def run(rom, elf, core, out):
         assert row(s,w,58) != (0,0,0,0) and row(s,w,58) != row(original,old,58)
         assert row(original,old,58)==row(original,old,40), "original view ground horizon changed"
         e.snapshot("01_chase_vs_original")
+        px0,py0=position(s,w)
+        slot0=p["slot"]
+        h0=angle(s,w)
+        key({UP,DOWN},18)
+        s,w,p=snap()
+        assert p["slot"]==slot0 and position(s,w)==(px0,py0), "opposing walk input moved the ANT.EYE pilot"
+        key({L,R},18)
+        s,w,p=snap()
+        assert position(s,w)==(px0,py0), "opposing sidesteps moved the ANT.EYE pilot"
+        key({LEFT,RIGHT},18)
+        s,w,p=snap()
+        assert angle(s,w)==h0, "opposing turns rotated the ANT.EYE camera"
+        key({RIGHT},1)
+        s,w,p=snap()
+        yaw=(angle(s,w)-h0)&255
+        assert yaw<=1, ("neutral turn chord charged acceleration",yaw)
+        key(set(),1)
+        s,w,p=snap()
+        print("mGBA: opposing axes neutral, single-direction turn resumes without acceleration",flush=True)
         h=angle(s,w); before=row(s,w,95)
         key({SELECT,RIGHT,UP},24);e.snapshot("02_orbit")
         s,w,rot=snap()
         assert angle(s,w)!=h and (rot["slot"],rot["x"],rot["y"])==(p["slot"],p["x"],p["y"]), "orbit unexpectedly steered the pilot"
         assert before != row(s,w,95), "orbit did not rotate the camera"
+        orbited=angle(s,w)
+        key({SELECT,LEFT,RIGHT,UP,DOWN},12)
+        s,w,held=snap()
+        assert angle(s,w)==orbited and held["slot"]==p["slot"], "opposed orbit caused movement or worker swap"
         key(set(),8); s,w,p2=snap()
         assert p2["slot"]==p["slot"], "orbit release was interpreted as a worker swap"
         key({SELECT},4);key(set(),4)
@@ -149,7 +172,8 @@ def run(rom, elf, core, out):
         key(set(),8); e.snapshot("05_placed_scent_no_repeat")
         print("mGBA: stationary scent marks the current worker tile once and does not retrigger while held",flush=True)
         (out/"route-result.json").write_text(json.dumps({
-            "result":"PASS","orbit_did_not_move_worker":True,"tap_selected_another_worker":True,
+            "result":"PASS","opposed_axes_neutral":True,"opposed_modifier_kept_orbit":True,
+            "first_yaw_after_opposed_turn":yaw,"orbit_did_not_move_worker":True,"tap_selected_another_worker":True,
             "consumed_berry_replans":replans,"berry_delivered":True,
             "scent_cell":[pp["x"],pp["y"]],"scent_count_before":old_scent,
             "scent_count_after":r.value(ss,"e_sc"),"hold_duplicated_feedback":False,

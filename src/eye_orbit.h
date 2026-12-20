@@ -6,6 +6,12 @@ enum { EYE_ORBIT_CAMERA = 1, EYE_ORBIT_SWITCH = 2, EYE_CHASE_START = 47 };
 typedef struct { uint8_t offset, select_state; } EyeOrbit;
 typedef struct { int32_t x, y; } EyePosition;
 
+/* Conflicting levels are neutral on this axis only. Pass raw LEFT/RIGHT
+ * to orbit arbitration so an ambiguous Select chord cannot swap workers. */
+static inline uint16_t eye_neutral_pair(uint16_t pad, uint16_t pair) {
+    return (pad & pair) == pair ? (uint16_t)(pad & ~pair) : pad;
+}
+
 /* Select taps still select the next worker. An orbit chord consumes the tap. */
 static inline uint8_t eye_orbit_input(EyeOrbit *o, uint8_t chase, uint8_t select,
                                      uint8_t pressed, uint8_t left, uint8_t right,
