@@ -2292,6 +2292,17 @@ static void pano_init(void) {                          // skyline on BG0: tiles 
 // floor as scaled sprites with shadows, sorted by distance. Sprites share 16 scale steps x 2 (flipped) affine matrices,
 // so there is no limit of 32 things on screen.
 static u8 vok(u8 i) { return i < MAXA ? (ant[i].alive && ant[i].team == 0) : qhp[0] > 0; }
+// Slots MAXA and 0 are adjacent; MAXA is the queen's observation slot.
+// Return the current view unchanged if there is no other valid target.
+static u8 eye_next_view(u8 vi) {
+  u8 next = vi;
+  do {
+    next = next == MAXA ? 0 : (u8)(next + 1);
+    if (next == vi) return vi;
+  } while (!vok(next));
+  return next;
+}
+
 static const u8 ESPD[3] = {14, 20, 28};                 // walking speed, 1/256 cell per frame
 static u8 bearing(s16 dx, s16 dy) {                   // angle (0..255, 0 = east, clockwise) that points along (dx, dy)
   // Rotate into a single quadrant. The rounded sine table's sixteen
@@ -2698,7 +2709,7 @@ static void eye_panel(u8 vi, u8 php, u8 scent, s32 px, s32 py, u8 fa) {
   // A load of food or an active scent trail must not hide a blocking
   // shoreline/cliff or an enemy. Events follow hazards, then the task.
   if (vi >= MAXA) {
-    hint = mp_on == 2 || !qhp[0] ? "NO WORKER AVAILABLE" : "QUEEN VIEW - SELECT FOR ANT";
+    hint = mp_on == 2 || !qhp[0] ? "NO WORKER AVAILABLE" : "QUEEN VIEW - LOOK AROUND";
     ink = 2;
   }
   else if (!ant[vi].alive) { hint = "ANT LOST - \5 BACK TO MAP"; ink = 8; }
@@ -2735,7 +2746,7 @@ static void eye_panel(u8 vi, u8 php, u8 scent, s32 px, s32 py, u8 fa) {
     ps(1, 19, "\5 BACK TO MAP", 10);
   } else {
     ps(1, 18, "LEFT RIGHT: LOOK AROUND", 10);
-    ps(1, 19, "\6 NEXT WORKER    \5 MAP", 10);
+    ps(1, 19, "\6 SWITCH VIEW    \5 MAP", 10);
   }
 }
 // The last physical tile, not a one-byte hash: two separated workers
@@ -2808,7 +2819,7 @@ static void eye(void) {                              // play as one of your ants
     else k = controls;
     if (camera_input == EYE_ORBIT_SWITCH && !dead) {   // tap Select to switch the worker
       u8 previous = vi;
-      i = 0; do { vi = (vi == MAXA) ? 0 : vi + 1; } while (!vok(vi) && ++i <= MAXA);
+      vi = eye_next_view(vi);
       // The queen is a deliberate observer slot, never a controllable ant.
       // A tap without a replacement must not recenter it or announce a swap.
       if (vi == previous) sfx_deny();

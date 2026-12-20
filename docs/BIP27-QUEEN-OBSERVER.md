@@ -2,7 +2,7 @@
 
 Solo ANT.EYE deliberately includes one non-playable queen-view slot.
 That slot now tells the player they are watching the queen and how to
-return to a worker, instead of reporting that no worker exists (even
+try another viewpoint, instead of reporting that no worker exists (even
 with workers alive). Selecting another viewpoint does not inherit the
 previous ant's turn acceleration. Selecting when there is nowhere else
 to go does not fake a swap or re-center the view. The linked-mode

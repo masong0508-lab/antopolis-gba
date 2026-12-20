@@ -43,7 +43,7 @@ def run(rom, elf, core, out):
         camera = (w["fox"], w["foy"])
         expected = (w["nestx"][0] - 32, w["nesty"][0] - 32)
         assert all(abs(actual - nest) <= 8 for actual, nest in zip(camera, expected)), ("observer is not near queen", camera, expected)
-        assert observed == "QUEEN VIEW - SELECT FOR ANT", ("queen view text", observed)
+        assert observed == "QUEEN VIEW - LOOK AROUND", ("queen view text", observed)
         e.snapshot("01_queen_observer")
         e.press(SELECT, released=12)
         s = reader.capture()[0]

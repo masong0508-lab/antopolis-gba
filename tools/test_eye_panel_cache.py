@@ -9,6 +9,8 @@ import tempfile
 s=(Path(__file__).resolve().parents[1]/"src/main.c").read_text()
 panel=re.search(r"static void eye_panel\([^)]*\)\s*\{.*?\n\}",s,re.S)
 assert panel
+next_view = re.search(r"static u8 eye_next_view\([^)]*\)\s*\{.*?\n\}", s, re.S)
+assert next_view
 assert "eye_panel_valid = eye_compass_valid = 0;" in s
 fixture=r"""
 #include <assert.h>
@@ -32,7 +34,23 @@ static void ov_fill(u16 t,u8 p,u8 y0,u8 y1){
  for(u8 y=y0;y<=y1;y++)for(u8 x=0;x<32;x++)pc(x,y,(char)t,p);
 }
 /* PANEL */
+static u8 live[MAXA + 1];
+static u8 vok(u8 i){assert(i <= MAXA); return live[i];}
+/* NEXT_VIEW */
 int main(void){
+  live[MAXA]=1;
+  assert(eye_next_view(MAXA)==MAXA);
+  live[0]=live[MAXA-1]=1;
+  assert(eye_next_view(MAXA)==0);
+  assert(eye_next_view(0)==MAXA-1);
+  assert(eye_next_view(MAXA-1)==MAXA);
+  live[MAXA]=0;
+  assert(eye_next_view(MAXA-1)==0);
+  live[0]=0;
+  assert(eye_next_view(MAXA-1)==MAXA-1);
+  live[MAXA-1]=0;
+  assert(eye_next_view(MAXA)==MAXA);
+
   u16 expected[128]; u32 misses=0;
   for(u16 i=0;i<2048;i++){
     u8 ant_id=(i&1)?0:MAXA, hp=(i>>1)&3, scent=(i>>2)&1;
@@ -53,6 +71,6 @@ int main(void){
 """
 with tempfile.TemporaryDirectory() as temp:
     u=Path(temp)/"test.c";b=Path(temp)/"hud"
-    u.write_text(fixture.replace("/* PANEL */",panel[0]))
+    u.write_text(fixture.replace("/* PANEL */",panel[0]).replace("/* NEXT_VIEW */",next_view[0]))
     subprocess.run([os.environ.get("HOSTCC","cc"),"-std=c99","-Wall","-Wextra","-Werror",u,"-o",b],check=True)
     subprocess.run([b],check=True)
