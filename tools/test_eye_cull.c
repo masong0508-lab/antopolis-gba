@@ -10,7 +10,27 @@ static int accepts(int32_t dx, int32_t dy, int32_t cs, int32_t sn) {   /* eo_add
   sd = (-dx * sn + dy * cs) >> 8;
   return !(sd > d * 3 / 2 + 256 || sd < -d * 3 / 2 - 256);
 }
+static int original_cull(int32_t dc, int32_t side, int32_t slack) {
+  int32_t near_d = dc + slack;
+  if (side < 0) side = -side;
+  if (near_d < 200 || dc - slack > 16 * 256) return 0;
+  return side - slack <= near_d * 3 / 2 + 257;
+}
+static int same_cone(void) {
+  for (int32_t d = -8704; d <= 8704; ++d)
+    for (int32_t slack = EYE_CELL_SLACK; slack <= EYE_RUN_SLACK; slack += EYE_RUN_SLACK-EYE_CELL_SLACK) {
+      int32_t bound = (d + slack) * 3 / 2 + slack + 257;
+      for (int32_t off = -2; off <= 2; ++off)
+        for (int dir = -1; dir <= 1; dir += 2) {
+          int32_t side = dir * (bound + off);
+          if (eye_in_view_slack(d, side, slack) != original_cull(d, side, slack)) return 0;
+        }
+    }
+  return 1;
+}
 int main(void) {
+  if (!same_cone()) { puts("FAIL: fast cone differs at one of 348,180 edge cases"); return 1; }
+  puts("Fast cone matches the original across 348,180 depth/edge cases");
   long cells = 0, culled = 0, runs = 0;
   int a, cam, gx, gy, r;
   for (a = 0; a < 256; a++) {

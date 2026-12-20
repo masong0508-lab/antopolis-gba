@@ -2444,21 +2444,22 @@ static void espr(int cx, int cy, u16 tile, u8 pal, u8 sz, u8 m) {   // one affin
   oam[eslot * 4 + 2] = (u16)(tile | (1 << 10) | (pal << 12));
   eslot++;
 }
-// The 21 x 21 cells around the viewer: berries first (they also choose the
+// The clipped 33 x 33 window around the viewer: berries first (they also choose the
 // compass goal), then sparse scenery. This is the busiest loop of ANT EYE,
 // so it runs from fast IWRAM; it only calls eo_add, which is in IWRAM too.
 IWRAM static void eye_scan_cells(u8 vx, u8 vy, s32 ux, s32 uy, s32 cs, s32 sn) {
-  u8 x0 = vx > EYE_SCAN_R ? vx - EYE_SCAN_R : 0, y0 = vy > EYE_SCAN_R ? vy - EYE_SCAN_R : 0, x, y;
-  u8 x1 = (u8)(vx + EYE_SCAN_R < W ? vx + EYE_SCAN_R : W - 1), y1 = (u8)(vy + EYE_SCAN_R < H ? vy + EYE_SCAN_R : H - 1);
+  unsigned x0 = vx > EYE_SCAN_R ? vx - EYE_SCAN_R : 0, y0 = vy > EYE_SCAN_R ? vy - EYE_SCAN_R : 0, x, y;
+  unsigned x1 = vx + EYE_SCAN_R < W ? vx + EYE_SCAN_R : W - 1;
+  unsigned y1 = vy + EYE_SCAN_R < H ? vy + EYE_SCAN_R : H - 1;
   u16 bd = 999;
   // Prioritize *playable* landmarks. With the fixed 80-object pool, early decorations
   // previously crowded out later food pickups. Collect all visible food first.
   for (y = y0; y <= y1; y++) {
-    const u8 *row = food[y]; u8 xa;
-    for (xa = (u8)(x0 & ~3); xa <= x1; xa = (u8)(xa + 4)) {
+    const u8 *row = food[y], *heights = hgt[y]; unsigned xa;
+    for (xa = x0 & ~3u; xa <= x1; xa += 4) {
       if (!*(const u32a *)(row + xa)) continue;      // most rows are bare: four cells per read
       for (x = xa; x < xa + 4; x++) {
-        if (x < x0 || x > x1 || !row[x] || !hgt[y][x] || is_nest(x, y)) continue;
+        if (x < x0 || x > x1 || !row[x] || !heights[x] || is_nest(x, y)) continue;
         eo_add((s32)x * 256 + 128, (s32)y * 256 + 128, 4, 0, 0, ux, uy, cs, sn);
         { u16 dd = (u16)(dist(x, vx) + dist(y, vy));
           if (dd < bd) { bd = dd; efx = x; efy = y; ehas_f = 1; } }
@@ -2473,13 +2474,14 @@ IWRAM static void eye_scan_cells(u8 vx, u8 vy, s32 ux, s32 uy, s32 cs, s32 sn) {
     s32 rowD = rdx * cs + rdy * sn, rowS = -rdx * sn + rdy * cs;
     for (y = y0; y <= y1; y++, rowD += sn * 256, rowS += cs * 256) {
       s32 cD = rowD, cS = rowS;
-      u8 run_end = x0;
+      unsigned run_end = x0;
+      const u8 *row = food[y], *heights = hgt[y];
       for (x = x0; x <= x1; x++, cD += cs * 256, cS -= sn * 256) {
         u8 h, r, t = 255;
         if (x == run_end) {                            // a run of four cells out of view is skipped at once
-          run_end = (u8)(x + 4);
+          run_end = x + 4;
           if (!eye_run_in_view((cD + cs * 384) >> 8, (cS - sn * 384) >> 8)) {
-            x = (u8)(x + 3); cD += cs * 768; cS -= sn * 768; continue;
+            x += 3; cD += cs * 768; cS -= sn * 768; continue;
           }
         }
         if (!eye_cell_in_view(cD >> 8, cS >> 8)) continue;   // registers only: most cells end here
@@ -2489,8 +2491,8 @@ IWRAM static void eye_scan_cells(u8 vx, u8 vy, s32 ux, s32 uy, s32 cs, s32 sn) {
         // (All of these tests only filter, so cheap ones go first.)
         if (!eye_decor_visible((u8)(dist(x, vx) + dist(y, vy)),
                                (u8)(x ^ (y << 1)))) continue;
-        h = hgt[y][x];
-        if (!h || food[y][x] || is_nest(x, y)) continue;
+        h = heights[x];
+        if (!h || row[x] || is_nest(x, y)) continue;
         r = ehash(x, y);
         // Shore reeds only proliferate beside ACTUAL water. Other
         // landmarks remain sparse and tied to their terrain class.

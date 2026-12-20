@@ -14,10 +14,13 @@
    16-cell reach that ants, nests and every other ANT EYE sprite already have. */
 #define EYE_SCAN_R 16
 static inline uint8_t eye_in_view_slack(int32_t dc, int32_t sdc, int32_t slack) {
-  int32_t near_d = dc + slack, side = sdc < 0 ? -sdc : sdc;
-  if (near_d < 200 || dc - slack > 16 * 256) return 0;
-  if (side - slack > near_d * 3 / 2 + 257) return 0;
-  return 1;
+  int32_t near_d = dc + slack;
+  // Fold the two depth limits into an unsigned range test. The depth
+  // accepted by this gate is positive, so water/land side clipping
+  // can use the cheaper nonnegative half shift, without signed bias.
+  if ((uint32_t)(near_d - 200) > (uint32_t)(16 * 256 + 2 * slack - 200)) return 0;
+  int32_t cone = (near_d * 3 >> 1) + 257 + slack;
+  return (uint32_t)(sdc + cone) <= (uint32_t)(cone * 2);
 }
 static inline uint8_t eye_cell_in_view(int32_t dc, int32_t sdc) { return eye_in_view_slack(dc, sdc, EYE_CELL_SLACK); }
 /* A run of four cells along x, tested at its middle (1.5 cells from the first
