@@ -18,7 +18,7 @@ fixture=r"""
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef int32_t s32;
 #define MAXA 48
 enum { EA_CLEAR, EA_EDGE, EA_WATER, EA_CLIFF, EA_HOME, EA_QUEEN, EA_ENEMY, EA_FOOD };
-static u8 mana,stock[2],emsgt,emsgc,ehas_f,mp_on,actual_ahead,eye_panel_valid,eye_panel_ink;
+static u8 mana,stock[2],qhp[2],emsgt,emsgc,ehas_f,mp_on,actual_ahead,eye_panel_valid,eye_panel_ink;
 static const char *emsg, *eye_panel_hint;
 static u32 eye_panel_last, writes;
 static struct { u8 alive,carry; } ant[MAXA];
@@ -37,7 +37,7 @@ int main(void){
   for(u16 i=0;i<2048;i++){
     u8 ant_id=(i&1)?0:MAXA, hp=(i>>1)&3, scent=(i>>2)&1;
     ant[0].alive=(i>>3)&1; ant[0].carry=(i>>4)&1; actual_ahead=(i>>5)&7;
-    ehas_f=(i>>8)&1; emsgt=(i>>9)&1; emsgc=(i>>10)&1?13:8;
+    qhp[0]=!(i&16); ehas_f=(i>>8)&1; emsgt=(i>>9)&1; emsgc=(i>>10)&1?13:8;
     mana=(u8)((i*17u)%100u); stock[0]=(u8)((i*41u)%100u); mp_on=(i>>10)&1?2:1;
     emsg=i&2?"SPLASH":"BERRIES HOME";
     eye_panel(ant_id,hp,scent,0,0,0); memcpy(expected,bg+512,sizeof expected);

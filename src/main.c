@@ -2697,7 +2697,10 @@ static void eye_panel(u8 vi, u8 php, u8 scent, s32 px, s32 py, u8 fa) {
   if (active) ahead = eye_ahead(px, py, fa);
   // A load of food or an active scent trail must not hide a blocking
   // shoreline/cliff or an enemy. Events follow hazards, then the task.
-  if (vi >= MAXA) { hint = "NO WORKER AVAILABLE"; ink = 2; }
+  if (vi >= MAXA) {
+    hint = mp_on == 2 || !qhp[0] ? "NO WORKER AVAILABLE" : "QUEEN VIEW - SELECT FOR ANT";
+    ink = 2;
+  }
   else if (!ant[vi].alive) { hint = "ANT LOST - \5 BACK TO MAP"; ink = 8; }
   else if (WARN[ahead]) { hint = WARN[ahead]; ink = 8; }
   else if (emsgt) { hint = emsg; ink = emsgc; }
@@ -2732,7 +2735,7 @@ static void eye_panel(u8 vi, u8 php, u8 scent, s32 px, s32 py, u8 fa) {
     ps(1, 19, "\5 BACK TO MAP", 10);
   } else {
     ps(1, 18, "LEFT RIGHT: LOOK AROUND", 10);
-    ps(1, 19, "\6 FIND AN ANT    \5 MAP", 10);
+    ps(1, 19, "\6 NEXT WORKER    \5 MAP", 10);
   }
 }
 // The last physical tile, not a one-byte hash: two separated workers
@@ -2804,9 +2807,23 @@ static void eye(void) {                              // play as one of your ants
     if (camera_input == EYE_ORBIT_CAMERA) { k = 0; p = 0; }
     else k = controls;
     if (camera_input == EYE_ORBIT_SWITCH && !dead) {   // tap Select to switch the worker
+      u8 previous = vi;
       i = 0; do { vi = (vi == MAXA) ? 0 : vi + 1; } while (!vok(vi) && ++i <= MAXA);
-      if (vi < MAXA) { px = (s32)ant[vi].x * 256 + 128; py = (s32)ant[vi].y * 256 + 128; eye_ctl = vi; php = 3; } else { eye_ctl = 255; px = (s32)nestx[0] * 256 + 128; py = (s32)nesty[0] * 256 + 128; }
-      sfx_food(); esay("ANOTHER ANT", 2);
+      // The queen is a deliberate observer slot, never a controllable ant.
+      // A tap without a replacement must not recenter it or announce a swap.
+      if (vi == previous) sfx_deny();
+      else {
+        tv = 0;
+        if (vi < MAXA) {
+          px = (s32)ant[vi].x * 256 + 128; py = (s32)ant[vi].y * 256 + 128;
+          eye_ctl = vi; php = 3;
+          sfx_food(); esay("ANOTHER ANT", 2);
+        } else {
+          eye_ctl = 255;
+          px = (s32)nestx[0] * 256 + 128; py = (s32)nesty[0] * 256 + 128;
+          sfx_food();
+        }
+      }
     }
     if (!dead && ant_drown(vi)) { esay("SPLASH! YOU DROWNED", 8); dead = 60; eye_ctl = 255; }
     if (vi < MAXA && !vok(vi) && !dead) { esay("THIS ANT IS GONE...", 8); dead = 60; eye_ctl = 255; }
