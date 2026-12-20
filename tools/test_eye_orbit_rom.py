@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Exercise solo chase/orbit and return a berry using the real GBA cartridge."""
 import argparse
+import json
 from collections import deque
 import math
 import pathlib
 import struct
-from linked_smoke import A, SELECT, START, LEFT, RIGHT, UP
+from linked_smoke import A, B, SELECT, START, LEFT, RIGHT, UP
 from test_editor_roundtrip import EditorEmulator
 from test_eye_terrain import Symbols, ReadOnlyState, options_fixture, pilots
 
@@ -108,12 +109,26 @@ def run(rom, elf, core, out):
         print("mGBA: chase rendering, original camera, orbit without movement, and Select tap PASS",flush=True)
         s,w,p=snap()
         deliveries=r.value(s,"e_del")
-        for cell in path(s,w,p):
-            drive(cell)
-            s,w,p=snap()
+        replans=[]
+        for attempt in range(5):
+            route=path(s,w,p)
+            # The live colony is not frozen for this test. Replan only if
+            # another worker collected the chosen berry in the meantime;
+            # arriving at a still-present berry without pickup is a failure.
+            assert route, "planned food already under the pilot but not picked up"
+            for cell in route:
+                drive(cell)
+                s,w,p=snap()
+                if r.array(s,"ant")[p["slot"]*10+4]:
+                    break
             if r.array(s,"ant")[p["slot"]*10+4]:
                 break
-        assert r.array(s,"ant")[p["slot"]*10+4], "Never picked up a berry"
+            tx,ty=route[-1]
+            assert (p["x"],p["y"])==(tx,ty), ("route ended at wrong tile",p,route[-1])
+            assert not r.array(s,"food")[ty*128+tx], ("real berry stayed on pilot tile without pickup",tx,ty)
+            replans.append([tx,ty])
+            print(f"mGBA: another worker reached berry {tx},{ty} before pilot; replanning ({attempt+1})",flush=True)
+        assert r.array(s,"ant")[p["slot"]*10+4], "Never picked up a berry after five legal food routes"
         e.snapshot("03_berry_in_jaws")
         for cell in path(s,w,p,home=True):
             drive(cell)
@@ -123,6 +138,22 @@ def run(rom, elf, core, out):
         assert r.value(s,"e_del")==deliveries+1,"Return to the nest did not deliver"
         e.snapshot("04_berry_delivered")
         print("mGBA: pilot picked up a berry and delivered it to the nest PASS",flush=True)
+        old_scent=r.value(s,"e_sc")
+        key({B},16)
+        ss,ww,pp=snap()
+        assert r.value(ss,"e_sc")==((old_scent+1)&255), "scent feedback must fire once on the occupied tile"
+        assert r.array(ss,"ph")[pp["y"]*128+pp["x"]]>0, "current worker's real tile has no pheromone"
+        assert (pp["x"],pp["y"],pp["slot"])==(p["x"],p["y"],p["slot"])
+        key({B},16); final,_,_=snap()
+        assert r.value(final,"e_sc")==r.value(ss,"e_sc"), "stationary scent hold repeats feedback"
+        key(set(),8); e.snapshot("05_placed_scent_no_repeat")
+        print("mGBA: stationary scent marks the current worker tile once and does not retrigger while held",flush=True)
+        (out/"route-result.json").write_text(json.dumps({
+            "result":"PASS","orbit_did_not_move_worker":True,"tap_selected_another_worker":True,
+            "consumed_berry_replans":replans,"berry_delivered":True,
+            "scent_cell":[pp["x"],pp["y"]],"scent_count_before":old_scent,
+            "scent_count_after":r.value(ss,"e_sc"),"hold_duplicated_feedback":False,
+        },indent=2)+"\n")
     finally:
         e.lib.retro_unload_game();e.lib.retro_deinit()
 

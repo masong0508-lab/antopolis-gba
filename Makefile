@@ -108,4 +108,6 @@ test: check-eye-floor-bake
 	python3 tools/test_eye_world_integrity.py
 	python3 tools/test_eye_floor_phase.py
 	python3 tools/test_eye_live_halfwords.py
+	python3 tools/test_eye_scent_cell.py
 	python3 tools/test_eye_compass.py
+	python3 tools/test_eye_panel_cache.py

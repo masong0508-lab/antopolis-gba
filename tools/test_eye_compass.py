@@ -32,21 +32,23 @@ FIXTURE = r"""
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-typedef uint8_t u8; typedef uint16_t u16;
+typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32;
 typedef int8_t s8; typedef int16_t s16; typedef int32_t s32;
 #define FT 4
 static struct { u16 before, cells[32], after; } vram;
 #define BGMAP1 (vram.cells)
 static u8 nestx[2], nesty[2], efx, efy, eex, eey, ehas_f, ehas_e;
 static u8 expedition_found, expedition_x, expedition_y, searches;
+static u8 eye_compass_valid; static u32 eye_compass_last[3], writes;
 static u8 gi(char c);
 static void pc(u8 x, u8 y, char c, u8 p) {
   assert(x < 30 && y == 0);
-  BGMAP1[x] = (u16)((FT + gi(c)) | (p << 12));
+  writes++; BGMAP1[x] = (u16)((FT + gi(c)) | (p << 12));
 }
 static void ov_fill(u16 tile, u8 pal, u8 low, u8 high) {
   u8 x; assert(low == 0 && high == 0);
   for (x = 0; x < 32; x++) BGMAP1[x] = (u16)(tile | (pal << 12));
+  writes += 32;
 }
 static u8 chase_goal(u8 x, u8 y, u8 *gx, u8 *gy) {
   (void)x; (void)y; searches++;
@@ -71,6 +73,7 @@ int main(void) {
   static const s8 dx[8] = {8,8,0,-8,-8,-8,0,8};
   static const s8 dy[8] = {0,8,8,8,0,-8,-8,-8};
   u16 heading, cases = 0, saved[32]; u8 direction, carry, column;
+  (void)eye_compass_valid; (void)eye_compass_last;
   vram.before = 0x1234; vram.after = 0x5678;
   ehas_f = ehas_e = 1;
   for (heading = 0; heading < 256; heading++) for (direction = 0; direction < 8; direction++) {
@@ -84,10 +87,16 @@ int main(void) {
       expect(column, goal, palette);
       assert(glyph_count(goal) == 1);
       memcpy(saved, BGMAP1, sizeof saved);
+      writes = 0;
+      eye_compass((u8)heading, 32, 32, carry);
+      assert(writes == 0 && memcmp(saved, BGMAP1, sizeof saved) == 0);
+
       eye_aux_mark((u8)heading, dx[direction], dy[direction], 'P', 9, goal);
       assert(memcmp(saved, BGMAP1, sizeof saved) == 0); // no sideways relocation
       eye_aux_mark((u8)heading, dx[direction], dy[direction], '?', 14, carry ? '$' : 0);
       expect(column, carry ? '$' : '?', carry ? 2 : 14);
+      eye_compass((u8)heading, 32, 32, carry);
+      expect(column, goal, palette); // no stale auxiliary marker
       cases++;
     }
   }

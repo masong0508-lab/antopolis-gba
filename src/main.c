@@ -428,7 +428,11 @@ static void ui_title(void) {
     } else BGMAP3[y * 32 + x] = ((x * 11 + y * 5) % 17 == 0) ? UIB + 30 : uisoil(x, y);
   }
 }
-static void ov_clear(void) { ov_fill(0, 0, 0, 31); ui_game(); }   // text layer cleared, back to the game look
+static u8 eye_compass_valid, eye_panel_valid;
+static void ov_clear(void) {
+  eye_panel_valid = eye_compass_valid = 0;
+  ov_fill(0, 0, 0, 31); ui_game();
+}   // text layer cleared, back to the game look
 
 static void options_screen(void), pm_rule(u8 y), big(u8 y, const char *t);
 static u8 emp_unlocked(void);
@@ -1987,6 +1991,12 @@ static u8 vang;                            // vang = facing, 0..255
 static u16 KK[160], KQ[160], blt[160];                // per scanline: ground distance (cells * 2048), K * 4/3, BLDALPHA fog
 static u16 chase_k[FY1-EYE_CHASE_START], chase_q[FY1-EYE_CHASE_START];
 static M7 m7t[2][161];                                // double-buffered HBlank DMA tables
+// These keys cover the two production buffers only. No camera or
+// simulation state changes on a hit; sprites still render normally.
+typedef struct { u32 xy, origin; u16 lens; } M7PlaneKey;
+static M7PlaneKey m7_plane_key[2];
+static u8 m7_plane_slot(const M7 *t) { return t == m7t[0] ? 0 : t == m7t[1] ? 1 : 2; }
+
 static void view_init(void) {
   u16 y; s32 k;
   for (y = EYE_CHASE_START; y < FY1; y++) {
@@ -2008,6 +2018,12 @@ static void view_init(void) {
 // The ground as the Mode-7 hardware sees it. Screen pixel (x, y) shows the point P = cam + D*fwd + D*(u/192)*right, u = x + 0.5 - 120,
 // with D = K(y) cells ahead. In 8.8 texels (1 cell = 8 texels): PA,PC = K/192 * right, X0,Y0 = cam + K*fwd - 120 * (PA,PC).
 IWRAM static void m7_project(M7 *t, u8 ang, s16 fx, s16 fy, u8 chase) {
+  u8 slot = m7_plane_slot(t);
+  u32 xy = (u32)(u16)fx | ((u32)(u16)fy << 16);
+  u32 origin = (u32)(u16)fox | ((u32)(u16)foy << 16);
+  u16 lens = (u16)(0x8000u | ang | ((u16)chase << 8));
+  if (slot < 2 && m7_plane_key[slot].xy == xy &&
+      m7_plane_key[slot].origin == origin && m7_plane_key[slot].lens == lens) return;
   s32 cs = SINT[(ang + 64) & 255], sn = SINT[ang], bx = ((s32)fx - fox * 256) * 8, by = ((s32)fy - foy * 256) * 8, K, q, pa, pc;
   const u16 *dist = chase ? chase_k : KK + FY0;
   const u16 *span = chase ? chase_q : KQ + FY0;
@@ -2022,6 +2038,7 @@ IWRAM static void m7_project(M7 *t, u8 ang, s16 fx, s16 fy, u8 chase) {
     out->x = bx + ((K * cs) >> 8) - pa * 120 + (pa >> 1);
     out->y = by + ((K * sn) >> 8) - pc * 120 + (pc >> 1);
   }
+  if (slot < 2) { m7_plane_key[slot].xy = xy; m7_plane_key[slot].origin = origin; m7_plane_key[slot].lens = lens; }
 }
 static void m7_build(M7 *t, u8 ang, s16 fx, s16 fy) { m7_project(t, ang, fx, fy, 0); }
 // the VBlank interrupt re-arms the HBlank DMAs every frame, even when a frame of game work runs long (no torn frames)
@@ -2045,7 +2062,7 @@ static void eye_irq_on(u8 on) {
   if (on) { *(volatile u32 *)0x03007FFC = (u32)eye_irq; IO16(0x200) = 1; IO16(0x04) = (u16)(IO16(0x04) | 8); IO16(0x208) = 1; }
   else { IO16(0x200) = 0; IO16(0x04) = (u16)(IO16(0x04) & ~8); eye_tab = 0; }
 }
-static void m7_sky(M7 *t) { u8 y; for (y = 0; y < 161; y++) { t[y].ab = t[y].cd = 0; t[y].x = t[y].y = SKYC; } }
+static void m7_sky(M7 *t) { u8 y, slot = m7_plane_slot(t); if (slot < 2) m7_plane_key[slot].lens = 0; for (y = 0; y < 161; y++) { t[y].ab = t[y].cd = 0; t[y].x = t[y].y = SKYC; } }
 static void eye_arm(const M7 *t) {                    // call right after vsync(): line 0 by hand, lines 1.. by HBlank DMA
   DMAR(0, 8) = 0; DMAR(1, 8) = 0;
   *(volatile u32 *)0x04000020 = t[0].ab; *(volatile u32 *)0x04000024 = t[0].cd;
@@ -2298,11 +2315,24 @@ static void eye_aux_mark(u8 fa, s16 dx, s16 dy, char c, u8 p, char goal) {
   u8 x = eye_mark_column(fa, dx, dy);
   if (goal && (BGMAP1[x] & 0x3FFu) == (u16)(FT + gi(goal))) return;
   pc(x, 0, c, p);
+  eye_compass_valid = 0; // the next base row must remove a moved or absent auxiliary glyph
 }
+static u32 eye_compass_last[3];
 static u8 efx, efy, eex, eey, ehas_f, ehas_e;           // the nearest food / enemy seen this frame (for the compass)
 static void eye_compass(u8 fa, u8 vx, u8 vy, u8 carrying) { // row 0: reference markers, then the active food/home goal
   static const char CL[4] = {'E', 'S', 'W', 'N'};
   u8 k; s16 r; s8 c;
+  // Exact render inputs: every coordinate and presence bit is represented.
+  // Inactive targets cannot cause unnecessary repaints; overlays explicitly
+  // invalidate the affected base row.
+  u32 heading = (u32)fa | ((u32)vx << 8) | ((u32)vy << 16) |
+                ((u32)((!!carrying) | ((!!ehas_f) << 1) | ((!!ehas_e) << 2)) << 24);
+  u32 targets = (ehas_f ? (u32)efx | ((u32)efy << 8) : 0) |
+                (ehas_e ? ((u32)eex << 16) | ((u32)eey << 24) : 0);
+  u32 nests = (u32)nestx[0] | ((u32)nesty[0] << 8) | ((u32)nestx[1] << 16) | ((u32)nesty[1] << 24);
+  if (eye_compass_valid && heading == eye_compass_last[0] && targets == eye_compass_last[1] && nests == eye_compass_last[2]) return;
+  eye_compass_last[0] = heading; eye_compass_last[1] = targets; eye_compass_last[2] = nests;
+  eye_compass_valid = 1;
   ov_fill(1, 1, 0, 0);
   pc(15, 0, '+', 15);
   for (k = 0; k < 4; k++) { r = (s16)(((k * 64 - fa + 128) & 255) - 128); c = (s8)(15 + r * 15 / 64); if (c >= 0 && c < 30) pc((u8)c, 0, CL[k], 15); }
@@ -2615,6 +2645,9 @@ static u8 eye_ahead(s32 px, s32 py, u8 fa) {
 static const char *emsg; static u8 emsgt, emsgc;   // ANT EYE message (the counters e_del.. are declared near newgame)
 static void esay(const char *m, u8 c) { emsg = m; emsgt = 90; emsgc = c; }
 static void classic_outcome_tick(void);          // shared by the map and both ANT EYE loops
+static u32 eye_panel_last;
+static const char *eye_panel_hint;
+static u8 eye_panel_ink;
 static void eye_panel(u8 vi, u8 php, u8 scent, s32 px, s32 py, u8 fa) {
   static const char *const WARN[8] = {
     0, "WORLD EDGE - TURN BACK", "WATER AHEAD - TURN", "CLIFF AHEAD - TURN", 0,
@@ -2623,12 +2656,6 @@ static void eye_panel(u8 vi, u8 php, u8 scent, s32 px, s32 py, u8 fa) {
   u8 i, ahead = EA_CLEAR, active = (u8)(vi < MAXA && ant[vi].alive);
   u8 carry = (u8)(active && ant[vi].carry);
   const char *hint; u8 ink;
-  ov_fill(1, 1, 16, 19);
-  ps(1, 16, "YOU", 2);  // linked co-op replaces these three cells with P1/P2
-  for (i = 0; i < 3; i++) pc((u8)(5 + i), 16, vi < MAXA ? '#' : '-', active && i < php ? 8 : 15);
-  ps(9, 16, "FOOD", 13); pn(13, 16, stock[0], 13);
-  ps(16, 16, "AP", 14); pn(18, 16, mana, 14);
-  ps(22, 16, "HELD", 2); pc(27, 16, carry ? '1' : '0', carry ? 2 : 15);
   if (active) ahead = eye_ahead(px, py, fa);
   // A load of food or an active scent trail must not hide a blocking
   // shoreline/cliff or an enemy. Events follow hazards, then the task.
@@ -2641,6 +2668,20 @@ static void eye_panel(u8 vi, u8 php, u8 scent, s32 px, s32 py, u8 fa) {
   else if (scent) { hint = "SCENT ON: WORKERS FOLLOW"; ink = 13; }
   else if (ahead == EA_HOME) { hint = "HOME NEST - FIND BERRIES"; ink = 2; }
   else { hint = ehas_f ? "FIND FOOD: FOLLOW % COMPASS" : "EXPLORE TO FIND BERRIES"; ink = 3; }
+  // Resolve live hazards before considering a cache hit. A new ant,
+  // shoreline or expired notice can change the guide without moving.
+  {
+    u32 state = (u32)php | ((u32)stock[0] << 8) | ((u32)mana << 16) |
+                ((u32)(carry | (active << 1) | ((vi < MAXA) << 2) | ((mp_on == 2) << 3)) << 24);
+    if (eye_panel_valid && state == eye_panel_last && hint == eye_panel_hint && ink == eye_panel_ink) return;
+    eye_panel_last = state; eye_panel_hint = hint; eye_panel_ink = ink; eye_panel_valid = 1;
+  }
+  ov_fill(1, 1, 16, 19);
+  ps(1, 16, "YOU", 2);  // linked co-op replaces these three cells with P1/P2
+  for (i = 0; i < 3; i++) pc((u8)(5 + i), 16, vi < MAXA ? '#' : '-', active && i < php ? 8 : 15);
+  ps(9, 16, "FOOD", 13); pn(13, 16, stock[0], 13);
+  ps(16, 16, "AP", 14); pn(18, 16, mana, 14);
+  ps(22, 16, "HELD", 2); pc(27, 16, carry ? '1' : '0', carry ? 2 : 15);
   psx(1, 17, hint, ink);
   if (active) {
     ps(1, 18, "D PAD WALK/TURN  \3\4 SIDESTEP", 10);
@@ -2656,9 +2697,18 @@ static void eye_panel(u8 vi, u8 php, u8 scent, s32 px, s32 py, u8 fa) {
     ps(1, 19, "\6 FIND AN ANT    \5 MAP", 10);
   }
 }
+// The last physical tile, not a one-byte hash: two separated workers
+// may share an old x*7+y value, and the first scent tile may be (0,0).
+static u8 eye_scent_cell(u8 x, u8 y, u16 *last) {
+  u16 cell = (u16)(((u16)y << 8) | x);
+  ph[y][x] = 255;
+  if (cell == *last) return 0;
+  *last = cell;
+  return 1;
+}
 static void eye(void) {                              // play as one of your ants (the world goes on around you)
-  u8 i, vi = MAXA, best = 255, d, cur = 0, jaw = 0, bite_cd = 0, hurt = 0, php = 3, bob = 0, scent = 0, dead = 0, prevcell = 0;
-  s32 px, py; u16 a16, k, p, prev, sky = BGPAL[0], pic[16]; s16 tv = 0; u8 fa;
+  u8 i, vi = MAXA, best = 255, d, cur = 0, jaw = 0, bite_cd = 0, hurt = 0, php = 3, bob = 0, scent = 0, dead = 0;
+  s32 px, py; u16 a16, k, p, prev, sky = BGPAL[0], pic[16], prevcell = 0xFFFFu; s16 tv = 0; u8 fa;
   EyeOrbit orbit = {0,0}; u8 chase = O(O_EYEVIEW) == 0;
   tev |= 16; ach_get(7);
   for (i = 0; i < 16; i++) pic[i] = BGPAL[112 + i];
@@ -2742,7 +2792,7 @@ static void eye(void) {                              // play as one of your ants
       }
       // scent trail
       scent = (k & J_B) != 0;
-      if (scent) { ph[cyv][cxv] = 255; if (prevcell != (u8)(cxv * 7 + cyv)) { prevcell = (u8)(cxv * 7 + cyv); sfx_food(); if (++e_sc >= 50) ach_get(35); } }
+      if (scent && eye_scent_cell(cxv, cyv, &prevcell)) { sfx_food(); if (++e_sc >= 50) ach_get(35); }
       // bite
       if (bite_cd) bite_cd--;
       if ((p & J_A) && !bite_cd) {
