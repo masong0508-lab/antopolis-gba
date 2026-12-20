@@ -71,6 +71,31 @@ static void terrain(void) {
   for (y = 0; y < H; y++) for (x = 0; x < W; x++)
     hgt[y][x] = (u8)((x + y * 3) & 3);
 }
+/* Literal pre-BIP21 material rule, retained as an independent oracle. */
+static u8 original_tile(u8 x, u8 y) {
+  u8 h, v = (u8)((x * 7 + y * 13 + ((x * y) >> 2)) & 3);
+  if (x >= W || y >= H) return (u8)(FT8 + 5 + v % 3);
+  h = hgt[y][x];
+  if (near_nest(x, y) && (h || is_nest(x, y))) return (u8)(is_nest(x, y) ? FT8 + 13 : FT8 + 12);
+  if (!h && ((x > 0 && hgt[y][x - 1]) || (x + 1 < W && hgt[y][x + 1]) ||
+             (y > 0 && hgt[y - 1][x]) || (y + 1 < H && hgt[y + 1][x]))) return EYE_SHORE;
+  return (u8)(h == 0 ? FT8 + (v & 1) : h == 1 ? FT8 + 2 + v % 3 :
+    h == 2 ? FT8 + 5 + v % 3 + ((x * 5 + y * 3) % 11 == 0 ? 3 - v % 3 : 0) :
+    FT8 + 9 + v % 3);
+}
+static void all_live_tiles(void) {
+  unsigned run, x, y;
+  W = MAXW; H = MAXH;
+  nestx[0] = nesty[0] = 0;
+  nestx[1] = W - 1; nesty[1] = H - 1;
+  for (run = 0; run < 5; ++run) {
+    for (y = 0; y < H; ++y) for (x = 0; x < W; ++x)
+      hgt[y][x] = (u8)(run == 4 ? (x * 7u + y * 13u) % 4u : run);
+    for (y = 0; y < 256; ++y) for (x = 0; x < 256; ++x)
+      assert(floor_cell((u8)x, (u8)y) == original_tile((u8)x, (u8)y));
+  }
+  puts("Live material parity: 327,680 current-versus-original tile cases");
+}
 static void assert_dry_art(void) {
   u8 x, y, view; u16 i; u32 hash = 2166136261u;
   for (W = 32; W <= 96; W += 8) for (H = 32; H <= 96; H += 8) {
@@ -287,7 +312,7 @@ static void movement_recovery(void) {
   }
 }
 int main(void) {
-  assert_dry_art(); cache_updates(); water_by_nests(); drowning_and_selection(); movement_recovery();
+  all_live_tiles(); assert_dry_art(); cache_updates(); water_by_nests(); drowning_and_selection(); movement_recovery();
   puts("ANT EYE world PASS: 81 sizes, cache borders/recentering, packed neighbors, dry art, flooded nest aprons, drowning, dry pilot selection, dry-cell movement recovery and preserved collisions");
   return 0;
 }

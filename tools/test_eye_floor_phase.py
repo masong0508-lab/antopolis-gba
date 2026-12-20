@@ -18,15 +18,19 @@ for y in range(-64, 256):
         old = (ux * 7 + uy * 13 + ((ux * uy) >> 2)) & 3
         assert ((row >> ((x & 15) * 2)) & 3) == old, (x, y)
 print("Packed floor phase matches old rule for 102,400 coordinates including wrapped edges")
-assert "if (wy >= H)" in floor and "(phase >> 4) | (phase << 28)" in floor
+outside = floor.split("if (wy >= H)", 1)[1].split("continue;", 1)[0]
+assert "x < 8" in outside and "phase >>= 4" in outside
+for destination in ("x", "x + 8", "x + 16", "x + 24"):
+    assert f"dst[{destination}] = tiles;" in outside
 # Every pair preserves the old out-of-map material (phase 3 aliases phase 0).
 mod3 = (0, 1, 2, 0)
 for word in words:
     for shift in range(0, 32, 2):
         phase = ((word >> shift) | (word << ((32 - shift) & 31))) & 0xffffffff
         output = []
-        for i in range(32):
+        for i in range(8):
             output.extend((mod3[phase & 3], mod3[(phase >> 2) & 3]))
-            phase = ((phase >> 4) | (phase << 28)) & 0xffffffff
+            phase >>= 4
+        output *= 4
         assert output == [mod3[(word >> ((shift + i*2) & 31)) & 3] for i in range(64)]
 print("All 256 packed outside rows reproduce 64 unchanged meadow materials each")

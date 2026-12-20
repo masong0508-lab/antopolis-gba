@@ -2112,17 +2112,30 @@ static void floor_pal(void) {
     RGB(11,10,9), RGB(8,7,6)};                                                                                    // outside
   u8 i; for (i = 0; i < 24; i++) BGPAL[96 + i] = FP[i];
 }
-static u8 floor_cell(u8 wx, u8 wy) {
+IWRAMF static u8 floor_cell(u8 wx, u8 wy) {
   u8 h, v = (u8)((wx * 7 + wy * 13 + ((wx * wy) >> 2)) & 3);
-  if (wx >= W || wy >= H) return (u8)(FT8 + 5 + (v % 3));       // past the edge: more meadow (you cannot walk there)
+  u8 phase = v == 3 ? 0 : v;
+  if (wx >= W || wy >= H) return (u8)(FT8 + 5 + phase); // outside is meadow
   h = hgt[wy][wx];
-  // Only the queen's own cell is protected. Flooded apron cells must
-  // show water instead of a dry dirt ring that the ant cannot walk on.
-  if (near_nest(wx, wy) && (h || is_nest(wx, wy))) return (u8)(is_nest(wx, wy) ? FT8 + 13 : FT8 + 12);
-  if (!h && ((wx > 0 && hgt[wy][wx - 1]) || (wx + 1 < W && hgt[wy][wx + 1]) ||
-             (wy > 0 && hgt[wy - 1][wx]) || (wy + 1 < H && hgt[wy + 1][wx])))
-    return EYE_SHORE;
-  return (u8)(h == 0 ? FT8 + (v & 1) : h == 1 ? FT8 + 2 + (v % 3) : h == 2 ? FT8 + 5 + (v % 3) + ((wx * 5 + wy * 3) % 11 == 0 ? 3 - (v % 3) : 0) : FT8 + 9 + (v % 3));
+  // Keep shoreline neighbors live. Avoid x-side nest work for distant rows.
+  if ((dist(wy, nesty[0]) <= 1 || dist(wy, nesty[1]) <= 1) && near_nest(wx, wy)) {
+    if (is_nest(wx, wy)) return FT8 + 13;
+    if (h) return FT8 + 12;
+  }
+  if (!h) {
+    if ((wx > 0 && hgt[wy][wx - 1]) || (wx + 1 < W && hgt[wy][wx + 1]) ||
+        (wy > 0 && hgt[wy - 1][wx]) || (wy + 1 < H && hgt[wy + 1][wx]))
+      return EYE_SHORE;
+    return (u8)(FT8 + (v & 1u));
+  }
+  if (h == 1) return (u8)(FT8 + 2 + phase);
+  if (h == 2) {
+    u32 n = (u32)wx * 5u + (u32)wy * 3u;
+    // This is the full-page renderer's exact modulo-11 test; no libgcc divide.
+    if (n == ((n * 5958u) >> 16) * 11u) return FT8 + 8;
+    return (u8)(FT8 + 5 + phase);
+  }
+  return (u8)(FT8 + 9 + phase);
 }
 // 64x64 one-byte entries, written as halfwords. The same tile as floor_cell() for
 // every cell (tools/test_eye_world_integrity.py keeps a golden hash of the result),
@@ -2150,13 +2163,17 @@ IWRAMF static void floor_map(volatile u16 *m) {
     // Wrap the shift count explicitly so west of x=0 also avoids C's shift-by-32.
     phase = (phase >> shift) | (phase << ((32u - shift) & 31u));
     if (wy >= H) {
-      // Entire off-map rows cannot contain live terrain. Write both meadow
-      // tiles per iteration, preserving the original pattern through wrap.
-      for (x = 0; x < 32; x++) {
+      // Outside the map the original meadow repeats every sixteen cells.
+      // Compute each packed pair once and write it to the four periods.
+      for (x = 0; x < 8; x++) {
         u16 lo = (u16)(FT8 + 5 + MOD3[phase & 3u]);
         u16 hi = (u16)(FT8 + 5 + MOD3[(phase >> 2) & 3u]);
-        *dst++ = (u16)(lo | (hi << 8));
-        phase = (phase >> 4) | (phase << 28);
+        u16 tiles = (u16)(lo | (hi << 8));
+        dst[x] = tiles;
+        dst[x + 8] = tiles;
+        dst[x + 16] = tiles;
+        dst[x + 24] = tiles;
+        phase >>= 4;
       }
       continue;
     }

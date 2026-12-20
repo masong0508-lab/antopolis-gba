@@ -96,13 +96,22 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for key in ("reference", "candidate", "core", "output"):
         p.add_argument(key, type=Path)
+    p.add_argument("--outside-rows", action="store_true",
+                   help="Require faster edge pages with bounded in-map overhead")
     a = p.parse_args()
     base, pages0 = run(a.reference.resolve(), a.core.resolve(), a.output.resolve() / "reference")
     cand, pages1 = run(a.candidate.resolve(), a.core.resolve(), a.output.resolve() / "candidate")
     print(json.dumps({"reference":base,"candidate":cand}, indent=2))
     assert pages0 == pages1, "changed page output"
     print(f"All {len(pages0):,} tile bytes exactly match")
-    assert all(b > c > 0 for b,c in zip(base["cycles"],cand["cycles"])), "one page did not get faster"
+    timings = list(zip(base["cycles"], cand["cycles"]))
+    if a.outside_rows:
+        # The first four worlds have no more than two fully exterior rows.
+        # The two southern/outer fixtures must improve by at least 2%.
+        assert all(0 < c * 1000 <= b * 1005 for b, c in timings[:4]), "in-map overhead exceeds 0.5%"
+        assert all(0 < c * 100 <= b * 98 for b, c in timings[4:]), "edge page did not improve by 2%"
+    else:
+        assert all(b > c > 0 for b, c in timings), "one page did not get faster"
 
 if __name__ == "__main__":
     main()
