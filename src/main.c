@@ -2217,9 +2217,29 @@ static void pano_init(void) {                          // skyline on BG0: tiles 
 static u8 vok(u8 i) { return i < MAXA ? (ant[i].alive && ant[i].team == 0) : qhp[0] > 0; }
 static const u8 ESPD[3] = {14, 20, 28};                 // walking speed, 1/256 cell per frame
 static u8 bearing(s16 dx, s16 dy) {                   // angle (0..255, 0 = east, clockwise) that points along (dx, dy)
-  u8 a, b = 0; s32 v, bv = -0x7FFFFFFF;
-  for (a = 0; a < 64; a++) { v = (s32)dx * SINT[((a << 2) + 64) & 255] + (s32)dy * SINT[a << 2]; if (v > bv) { bv = v; b = (u8)(a << 2); } }
-  return b;
+  // Rotate into a single quadrant. The rounded sine table's sixteen
+  // adjacent score crossovers have strictly increasing slopes. Only
+  // compare the two scores' difference, and retain the lower compass
+  // index on a tie (the wrap from 252 to zero is the one exception).
+  static const u8 bx[16] = {1,4,6,8,11,13,15,17,19,20,21,23,24,24,25,25};
+  static const u8 by[16] = {25,25,24,24,23,21,20,19,17,15,13,11,8,6,4,1};
+  s32 x = dx, y = dy, vx, vy;
+  u8 q, lo = 0, hi = 16;
+  if (!x && !y) return 0;
+  if (y >= 0) {
+    if (x >= 0) { q = 0; vx = x; vy = y; }
+    else { q = 64; vx = y; vy = -x; }
+  } else {
+    if (x <= 0) { q = 128; vx = -x; vy = -y; }
+    else { q = 192; vx = -y; vy = x; }
+  }
+  while (lo < hi) {
+    u8 mid = (u8)((lo + hi) >> 1);
+    s32 d = vy * by[mid] - vx * bx[mid];
+    if (d > 0 || (!d && q == 192 && mid == 15)) lo = (u8)(mid + 1);
+    else hi = mid;
+  }
+  return (u8)(q + (lo << 2));
 }
 static u8 eye_mark_column(u8 fa, s16 dx, s16 dy) {
   s16 r = (s16)(((bearing(dx, dy) - fa + 128) & 255) - 128); s8 x = (s8)(15 + r * 15 / 64);
@@ -2260,6 +2280,16 @@ static const s16 SCB[16] = {20, 25, 31, 38, 47, 59, 73, 90, 112, 139, 172, 213, 
 // Perspective matrix factors are immutable: precompute the 16 divisions once
 // as 32 bytes of ROM data instead of making the ARM7 divide 16 times/frame.
 static const s16 EYSCALE[16] = {3276, 2621, 2114, 1724, 1394, 1110, 897, 728, 585, 471, 381, 307, 248, 199, 161, 130};
+// These OAM parameter words don't overlap sprite attributes, and no
+// other screen writes the fourth halfword of each shadow sprite slot.
+static void eye_matrices_init(void) {
+  u8 i;
+  for (i = 0; i < 16; i++) {                          // the 32 shared matrices: 16 sizes, normal and mirrored
+    s16 pa = EYSCALE[i];
+    oam[(i * 4) * 4 + 3] = (u16)pa; oam[(i * 4 + 1) * 4 + 3] = 0; oam[(i * 4 + 2) * 4 + 3] = 0; oam[(i * 4 + 3) * 4 + 3] = (u16)pa;
+    oam[((16 + i) * 4) * 4 + 3] = (u16)-pa; oam[((16 + i) * 4 + 1) * 4 + 3] = 0; oam[((16 + i) * 4 + 2) * 4 + 3] = 0; oam[((16 + i) * 4 + 3) * 4 + 3] = (u16)pa;
+  }
+}
 /* Nearest of the same sixteen affine scales, ties to the lower scale.
    Binary search the integer midpoints: at most four comparisons rather
    than walking all the way down from index 15 for distant objects. */
@@ -2406,11 +2436,6 @@ static void eye_render(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob,
     eye_scan_cells(vx, vy, ux, uy, cs, sn);
   }
   hide_all();
-  for (i = 0; i < 16; i++) {                          // the 32 shared matrices: 16 sizes, normal and mirrored
-    s16 pa = EYSCALE[i];
-    oam[(i * 4) * 4 + 3] = (u16)pa; oam[(i * 4 + 1) * 4 + 3] = 0; oam[(i * 4 + 2) * 4 + 3] = 0; oam[(i * 4 + 3) * 4 + 3] = (u16)pa;
-    oam[((16 + i) * 4) * 4 + 3] = (u16)-pa; oam[((16 + i) * 4 + 1) * 4 + 3] = 0; oam[((16 + i) * 4 + 2) * 4 + 3] = 0; oam[((16 + i) * 4 + 3) * 4 + 3] = (u16)pa;
-  }
   // first-person overlay on top: the two jaws (and the food they hold)
   eslot = 0;
   if (!chase) { int open = 30 - jaw * 4;
@@ -3824,7 +3849,7 @@ static void gfx_init(void) {                          // palettes, tiles, maps, 
   BGPAL[225] = RGB(2,3,8); BGPAL[226] = RGB(5,9,12); BGPAL[227] = RGB(10,26,31);       // text bank 14: cyan (+ bar)
   BGPAL[241] = RGB(2,3,8); BGPAL[243] = RGB(9,10,14);                                  // text bank 15: dim
   for (y = 0; y < 32; y++) for (x = 0; x < 32; x++) { BGMAP0[y * 32 + x] = TB | (11 << 12); BGMAP1[y * 32 + x] = 0; BGMAP2[y * 32 + x] = 0; }
-  BGPAL[81] = RGB(10,18,28); view_init();
+  BGPAL[81] = RGB(10,18,28); view_init(); eye_matrices_init();
   card_init();
   BG0CNT = 2 | (2 << 2) | (28 << 8);                  // terrain: priority 2, charblock 2, screenblock 28
   BG2CNT = 1 | (2 << 2) | (30 << 8);                  // decor: priority 1, charblock 2, screenblock 30
