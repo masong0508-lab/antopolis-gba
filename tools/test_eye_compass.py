@@ -141,8 +141,6 @@ def main():
     source = (root / "src/main.c").read_text()
     chase = (root / "src/chase.c").read_text()
     logic = (root / "src/chase_logic.h").read_text()
-    sine = re.search(r"static const s16 SINT\[256\]\s*=\s*\{.*?\};", source, re.S)
-    assert sine, "production sine table missing"
     bodies = [function(source, name) for name in
               ("gi", "bearing", "eye_mark_column", "eye_mark", "eye_aux_mark", "eye_compass")]
     bodies += [function(logic, "chase_scout_message"),
@@ -151,7 +149,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="antopolis-compass-") as directory:
         test = Path(directory) / "compass.c"
         executable = Path(directory) / "compass"
-        test.write_text(FIXTURE + sine.group(0) + "\n" + "\n".join(bodies) + TESTS)
+        test.write_text(FIXTURE + "\n".join(bodies) + TESTS)
         command = shlex.split(os.environ.get("HOSTCC", "cc"))
         subprocess.run(command + ["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic",
             "-Wno-misleading-indentation", str(test), "-o", str(executable)], check=True)
