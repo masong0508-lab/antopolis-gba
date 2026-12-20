@@ -2812,6 +2812,7 @@ static void eye(void) {                              // play as one of your ants
     u16 controls = eye_neutral_pair(k, J_LEFT | J_RIGHT);
     controls = eye_neutral_pair(controls, J_UP | J_DOWN);
     controls = eye_neutral_pair(controls, J_L | J_R);
+    u8 old_offset = orbit.offset;
     u8 camera_input = eye_orbit_input(&orbit, chase, (k & J_SEL) != 0, (p & J_SEL) != 0,
                                       (k & J_LEFT) != 0, (k & J_RIGHT) != 0,
                                       (controls & (J_UP | J_DOWN | J_LEFT | J_RIGHT | J_L | J_R)) != 0);
@@ -2822,7 +2823,7 @@ static void eye(void) {                              // play as one of your ants
       vi = eye_next_view(vi);
       // The queen is a deliberate observer slot, never a controllable ant.
       // A tap without a replacement must not recenter it or announce a swap.
-      if (vi == previous) sfx_deny();
+      if (vi == previous) { orbit.offset = old_offset; sfx_deny(); }
       else {
         tv = 0;
         if (vi < MAXA) {
