@@ -84,7 +84,7 @@ int main(void) {
 }
 """
 draw=grab("draw_cell").replace("{","{ ++draws;",1)
-program=fixture+grab("dist")+grab("inwin")+grab("draw_dec")+grab("sstate")+draw+grab("win_row")+grab("win_all")+grab("win_sync")+tests
+program=fixture+grab("dist")+grab("inwin")+grab("draw_dec_at")+grab("draw_dec")+grab("sstate")+draw+grab("win_row")+grab("win_all")+grab("win_sync")+tests
 with tempfile.TemporaryDirectory() as tmp:
     src=Path(tmp)/"ring.c"; exe=Path(tmp)/"ring"
     src.write_text(program)
