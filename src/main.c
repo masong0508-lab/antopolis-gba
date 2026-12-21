@@ -779,13 +779,10 @@ static u8 emode;                                   // 1 while playing EMPIRE MOD
 static void emp_dec(u8 x, u8 y);
 static u8 wx0, wy0;                               // the 32x32-cell window of the world that BG0 / BG2 currently hold
 static u8 inwin(u8 x, u8 y) { return (u8)(x - wx0) < 32 && (u8)(y - wy0) < 32; }
-static void draw_dec(u8 x, u8 y) {
+// Full terrain draws already proved the world/ring bounds. Reuse their
+// address and skip a second window check on the accompanying decor tile.
+static void draw_dec_at(u8 x, u8 y, u16 index) {
   u16 t = 0; u8 i, p;
-  if (!inwin(x, y)) return;
-  if (x >= W || y >= H) {
-    BGMAP2[(y & 31) * 32 + (x & 31)] = 0;
-    return;
-  }
   if (emode) { emp_dec(x, y); return; }
   for (i = 0; i < 2; i++)
     if (dist(x, nestx[i]) <= 1 && dist(y, nesty[i]) <= 1) t = (u16)(DEC + 4 + (y + 1 - nesty[i]) * 3 + (x + 1 - nestx[i]));
@@ -795,7 +792,14 @@ static void draw_dec(u8 x, u8 y) {
     else if (!O(O_TRAILS) && p > 150) t = DEC + 3;
     else if (!O(O_TRAILS) && p > 50) t = DEC + 2;
   }
-  BGMAP2[(y & 31) * 32 + (x & 31)] = t ? (u16)(t | (12 << 12)) : 0;
+  BGMAP2[index] = t ? (u16)(t | (12 << 12)) : 0;
+}
+static void draw_dec(u8 x, u8 y) {
+  u16 index;
+  if (!inwin(x, y)) return;
+  index = (u16)((y & 31) * 32 + (x & 31));
+  if (x >= W || y >= H) { BGMAP2[index] = 0; return; }
+  draw_dec_at(x, y, index);
 }
 // The rolling classic-map refresh is for trail decay only. Terrain,
 // berry changes and a newly visible cell already resolve all its decor.
@@ -831,24 +835,25 @@ static u8 sstate(u8 h, s8 x, s8 y) {              // how one side of a cell at l
 static void floor_changed_batch(s16 left, s16 top, const u8 *changed, u8 side);
 static void floor_changed(u8 x, u8 y);           // update a changed cell only when the first-person floor is active
 static void draw_cell(u8 x, u8 y) {
-  u8 h; u16 c;
+  u8 h; u16 c, index;
   if (!inwin(x, y)) return;
+  index = (u16)((y & 31) * 32 + (x & 31));
   /* The tile ring is wider/taller than the visible map. At a right or
      bottom edge it includes padding outside the actual world. Never
      read stale cells or row 96 from the world arrays, including the
      two extra trail-refresh rows and camera shake. */
   if (x >= W || y >= H) {
-    BGMAP0[(y & 31) * 32 + (x & 31)] = (u16)(TB | (11 << 12));
-    BGMAP2[(y & 31) * 32 + (x & 31)] = 0;
+    BGMAP0[index] = (u16)(TB | (11 << 12));
+    BGMAP2[index] = 0;
     return;
   }
   h = hgt[y][x];
   c = (u16)(sstate(h, x, y - 1) + 3 * sstate(h, x + 1, y) + 9 * sstate(h, x, y + 1) + 27 * sstate(h, x - 1, y));
   // Interior texture grain changes orientation with real world coordinates.
   // Never mirror directional cliff / shore edges (c != 0).
-  BGMAP0[(y & 31) * 32 + (x & 31)] = (u16)((TB + h * 81 + c) |
+  BGMAP0[index] = (u16)((TB + h * 81 + c) |
     (11 << 12) | world_interior_flip(h, (u8)c, x, y));
-  draw_dec(x, y);
+  draw_dec_at(x, y, index);
 }
 // The overhead tile only depends on its own height and four cardinal
 // neighbors. Paint those cells once, using the damage's final bitmap.
