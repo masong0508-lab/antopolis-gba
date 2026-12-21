@@ -120,6 +120,15 @@ def run(rom, elf, core, out):
         assert angle(s,w)==orbited and held["slot"]==p["slot"], "opposed orbit caused movement or worker swap"
         key(set(),8); s,w,p2=snap()
         assert p2["slot"]==p["slot"], "orbit release was interpreted as a worker swap"
+        # Select combined with locomotion is not a tap to change pilots.
+        # Releasing either key first must not throw the current worker away.
+        for after_chord in ({UP}, set()):
+            chord_slot=snap()[2]["slot"]
+            key({SELECT,UP},6)
+            key(after_chord,5); key(set(),4)
+            w=r.world(r.capture()[0])
+            assert w["eye_ctl"]==chord_slot, ("Select+walk release changed pilot",chord_slot,w["eye_ctl"])
+        print("mGBA: Select+walk keeps the current pilot on both releases",flush=True)
         key({SELECT},4);key(set(),4)
         # Select cycles living workers and then the queen's view (no pilot).
         # When the pilot was the last worker, step on past the queen.

@@ -25,7 +25,9 @@ static inline uint8_t eye_orbit_input(EyeOrbit *o, uint8_t chase, uint8_t select
             return EYE_ORBIT_CAMERA;
         }
         if (o->select_state == 2) return EYE_ORBIT_CAMERA;
-        /* A pending tap does not suppress ordinary non-orbit actions. */
+        /* Drive chords consume the tap without suppressing movement.
+         * Keep that decision even if Select is the last key released. */
+        if (driving) { o->select_state = 3; o->offset = 0; }
         return 0;
     }
     uint8_t swap = o->select_state == 1;

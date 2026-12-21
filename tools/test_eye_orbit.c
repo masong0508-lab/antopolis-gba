@@ -22,6 +22,9 @@ int main(void) {
     assert(o.offset == 0);
     assert(!eye_orbit_input(&o, 1, 1, 0, 0, 0, 0));
     assert(eye_orbit_input(&o, 1, 0, 0, 0, 0, 0) == EYE_ORBIT_SWITCH);
+    assert(!eye_orbit_input(&o, 1, 1, 1, 0, 0, 1));
+    assert(!eye_orbit_input(&o, 1, 1, 0, 0, 0, 0));
+    assert(!eye_orbit_input(&o, 1, 0, 0, 0, 0, 0));
     assert(eye_orbit_input(&o, 0, 1, 1, 1, 0, 0) == EYE_ORBIT_SWITCH);
     assert(o.offset == 0);
     for(n=0;n<86;n++) (void)eye_orbit_input(&o,1,1,0,1,0,0);

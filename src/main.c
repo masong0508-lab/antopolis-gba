@@ -2650,10 +2650,13 @@ static u8 eye_space(s32 px, s32 py, u8 fromx, u8 fromy) {
   s16 x0 = (s16)((px - 40) >> 8), x1 = (s16)((px + 40) >> 8);
   s16 y0 = (s16)((py - 40) >> 8), y1 = (s16)((py + 40) >> 8);
   if (x0 < 0 || y0 < 0 || x1 >= W || y1 >= H) return 0;
-  return can_go(fromx, fromy, (s8)(x0 - fromx), (s8)(y0 - fromy)) &&
-         can_go(fromx, fromy, (s8)(x1 - fromx), (s8)(y0 - fromy)) &&
-         can_go(fromx, fromy, (s8)(x0 - fromx), (s8)(y1 - fromy)) &&
-         can_go(fromx, fromy, (s8)(x1 - fromx), (s8)(y1 - fromy));
+  // Feet sharing a tile have the same terrain legality. Keep the
+  // original first-probe order and all four checks at a real corner.
+  if (!can_go(fromx, fromy, (s8)(x0 - fromx), (s8)(y0 - fromy))) return 0;
+  if (x1 != x0 && !can_go(fromx, fromy, (s8)(x1 - fromx), (s8)(y0 - fromy))) return 0;
+  if (y1 == y0) return 1;
+  return can_go(fromx, fromy, (s8)(x0 - fromx), (s8)(y1 - fromy)) &&
+         (x1 == x0 || can_go(fromx, fromy, (s8)(x1 - fromx), (s8)(y1 - fromy)));
 }
 static u8 eye_walk(s32 *px, s32 *py, s32 dx, s32 dy) {
   u8 cx0 = (u8)(*px >> 8), cy0 = (u8)(*py >> 8), moved = 0;
