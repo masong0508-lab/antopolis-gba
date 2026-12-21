@@ -2676,6 +2676,19 @@ static u8 eye_walk(s32 *px, s32 *py, s32 dx, s32 dy) {
   }
   return moved;
 }
+// A bite follows the same solid ground as the pilot. Samples are at
+// most half a cell apart for the existing bite cones. Check the foot
+// radius at each sample so a diagonal cannot cut a wet/cliff corner.
+static u8 eye_bite_clear(s32 px, s32 py, u8 tx, u8 ty) {
+  s32 dx = (s32)tx * 256 + 128 - px, dy = (s32)ty * 256 + 128 - py;
+  u8 x = (u8)(px >> 8), y = (u8)(py >> 8), i;
+  for (i = 1; i <= 4; i++) {
+    s32 nx = px + dx * i / 4, ny = py + dy * i / 4;
+    if (!eye_space(nx, ny, x, y)) return 0;
+    x = (u8)(nx >> 8); y = (u8)(ny >> 8);
+  }
+  return 1;
+}
 // One local perception check; no extra world scan or simulation state.
 enum { EA_CLEAR, EA_EDGE, EA_WATER, EA_CLIFF, EA_HOME, EA_QUEEN, EA_ENEMY, EA_FOOD };
 static u8 eye_ahead(s32 px, s32 py, u8 fa) {
@@ -2872,10 +2885,12 @@ static void eye(void) {                              // play as one of your ants
         jaw = 7; bite_cd = 16; sfx_fight();
         for (i = 0; i < MAXA; i++) if (ant[i].alive && ant[i].team) {
           s32 dx = (s32)ant[i].x * 256 + 128 - px, dy = (s32)ant[i].y * 256 + 128 - py, dd = (dx * cs + dy * sn) >> 8, sd = (-dx * sn + dy * cs) >> 8;
-          if (dd > -40 && dd < bdd && (sd < 0 ? -sd : sd) < 230) { bdd = dd; bj = i; }
+          if (dd > -40 && dd < bdd && (sd < 0 ? -sd : sd) < 230 &&
+              eye_bite_clear(px, py, ant[i].x, ant[i].y)) { bdd = dd; bj = i; }
         }
         if (bj != 255) { if (cht[17] || rnd() % 100 < 70) { die(&ant[bj], 0); esay("GOT HIM!", 13); sfx_hit(); if (++e_bit >= 10) ach_get(33); } else esay("MISSED! BITE AGAIN", 2); }
-        else if (dist(cxv, nestx[1]) <= 1 && dist(cyv, nesty[1]) <= 1 && qhp[1]) {
+        else if (dist(cxv, nestx[1]) <= 1 && dist(cyv, nesty[1]) <= 1 && qhp[1] &&
+                 eye_bite_clear(px, py, nestx[1], nesty[1])) {
           if (practice_queen_can_lose_hp(qhp[1], sandbox, tut, mp_on)) {
             qhp[1]--; qfl[1] = 10; sfx_hit();
             esay(qhp[1] ? "THE RED QUEEN IS HURT!" : "THE RED QUEEN FALLS!", 13);
