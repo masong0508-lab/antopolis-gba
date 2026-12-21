@@ -797,6 +797,29 @@ static void draw_dec(u8 x, u8 y) {
   }
   BGMAP2[(y & 31) * 32 + (x & 31)] = t ? (u16)(t | (12 << 12)) : 0;
 }
+// The rolling classic-map refresh is for trail decay only. Terrain,
+// berry changes and a newly visible cell already resolve all its decor.
+static u16 trail_refresh_tile(u16 before, u8 scent, u8 hidden) {
+  const u16 low = (u16)((DEC + 2) | (12u << 12));
+  if (before && before != low && before != low + 1u) return before;
+  if (hidden || scent <= 50) return 0;
+  return (u16)(low + (scent > 150));
+}
+static void refresh_trail_rows(void) {
+  u8 pass;
+  for (pass = 0; pass < 2; pass++) {
+    u8 y = (u8)(wy0 + hrow), x;
+    hrow = (u8)((hrow + 1) % 19);
+    if (y >= H) continue;
+    for (x = wx0; x < (u8)(wx0 + 31) && x < W; x++) {
+      // Empire owns a different decoration layer, not classic trails.
+      if (emode) { draw_dec(x, y); continue; }
+      volatile u16 *tile = &BGMAP2[(y & 31) * 32 + (x & 31)];
+      u16 old = *tile, next = trail_refresh_tile(old, ph[y][x], O(O_TRAILS));
+      if (next != old) *tile = next;
+    }
+  }
+}
 static u8 sstate(u8 h, s8 x, s8 y) {              // how one side of a cell at level h looks: 0 plain, 1 step / shore, 2 cliff
   u8 n;
   if (x < 0 || y < 0 || x >= W || y >= H) return 0;
@@ -3930,7 +3953,7 @@ static void play(void) {
     BG0HOFS = BG2HOFS = (u16)(scx + shx); BG0VOFS = BG2VOFS = (u16)scy; oam_flush();
     BGPAL[176 + 3] = ant_water_shimmer(frc, 0); BGPAL[176 + 14] = ant_water_shimmer(frc, 1);   // water shimmer
     OBJPAL[32 + 3] = RGB(31, 26 + ((frc >> 2) & 3), (frc & 16) ? 4 : 12);                   // the cursor pulses
-    for (n = 0; n < 2; n++) { for (mx = wx0; mx < (u8)(wx0 + 31) && mx < W; mx++) draw_dec(mx, (u8)(wy0 + hrow)); hrow = (u8)((hrow + 1) % 19); }   // trails fade in / out
+    refresh_trail_rows();
     if (alt) alt--;
     k = joy(); p = k & ~prev; prev = k;
     if (pend && !tut) { perk_card(); prev = joy(); continue; }

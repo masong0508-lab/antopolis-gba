@@ -383,7 +383,7 @@ static void versus_play(void) {                     // VERSUS, and CO-OP CLASSIC
     BG0HOFS = BG2HOFS = (u16)(scx + shx); BG0VOFS = BG2VOFS = (u16)scy; oam_flush();
     BGPAL[176 + 3] = (frc & 32) ? RGB(14,22,31) : RGB(10,18,30); BGPAL[176 + 14] = (frc & 32) ? RGB(10,18,30) : RGB(14,22,31);
     OBJPAL[32 + 3] = RGB(31, 26 + ((frc >> 2) & 3), (frc & 16) ? 4 : 12);
-    for (n = 0; n < 2; n++) { u8 mx; for (mx = wx0; mx < (u8)(wx0 + 31) && mx < W; mx++) draw_dec(mx, (u8)(wy0 + hrow)); hrow = (u8)((hrow + 1) % 19); }
+    refresh_trail_rows();
     if (alt) alt--;
     if (pend) { lk_focus = 2; perk_card(); vs_redraw(); continue; }   // co-op: an antlection won, pick a perk (either player)
     mp_hash();
