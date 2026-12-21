@@ -827,6 +827,20 @@ static void draw_cell(u8 x, u8 y) {
     (11 << 12) | world_interior_flip(h, (u8)c, x, y));
   draw_dec(x, y);
 }
+// The overhead tile only depends on its own height and four cardinal
+// neighbors. Paint those cells once, using the damage's final bitmap.
+static void draw_terrain_batch(s16 left, s16 top, const u8 *changed, u8 side) {
+  u8 row;
+  for (row = 0; row < side; row++) {
+    s16 x = left, y = (s16)(top + row);
+    u8 m = changed[row];
+    if ((u16)y >= H) continue;
+    m = (u8)(m | (m << 1) | (m >> 1) | (row ? changed[row-1] : 0) |
+         (row + 1 < side ? changed[row+1] : 0));
+    for (; m; m >>= 1, x++)
+      if ((m & 1u) && (u16)x < W) draw_cell((u8)x, (u8)y);
+  }
+}
 static void army_route_changed(void);
 static void draw_around(u8 x, u8 y) {             // a height changed: the cell and its 4 neighbours change their edges
   u8 k; s8 a, b;
@@ -962,18 +976,17 @@ static void pick(u8 i) {
   sfx_mana(); say("PERK TAKEN!");
 }
 static void hit(u8 px, u8 py, u8 q) {            // 3x3 patch: every tile sinks one level; q = earthquake (each tile up or down)
-  s8 x, y; u8 before, changed[5] = {0};
+  s8 x, y; u8 before, before_food, changed[5] = {0};
   s16 left = (s16)px - 2, top = (s16)py - 2;
   for (y = (s8)py - 1; y <= (s8)py + 1; y++) for (x = (s8)px - 1; x <= (s8)px + 1; x++)
     if (x >= 0 && y >= 0 && x < W && y < H && !is_nest(x, y)) {
-      before = hgt[y][x];
+      before = hgt[y][x]; before_food = food[y][x];
       if (q && (rnd() & 1)) { if (hgt[y][x] < 3) hgt[y][x]++; } else if (hgt[y][x]) hgt[y][x]--;
       food[y][x] = (u8)TERRAIN_FOOD_AFTER(hgt[y][x], food[y][x]);
-      if (before != hgt[y][x]) changed[y-top] |= (u8)(1u << (x-left));
+      if (before != hgt[y][x] || before_food != food[y][x]) changed[y-top] |= (u8)(1u << (x-left));
     }
   floor_changed_batch(left, top, changed, 5);
-  for (y = (s8)py - 2; y <= (s8)py + 2; y++) for (x = (s8)px - 2; x <= (s8)px + 2; x++)
-    if (x >= 0 && y >= 0 && x < W && y < H) draw_cell(x, y);
+  draw_terrain_batch(left, top, changed, 5);
   pdirty = 1; shk = 16;
 }
 static u8 dmask_dis(void) {
@@ -1488,8 +1501,7 @@ static void flood(void) {
   if (!lowered) { sfx_deny(); say("NO LAND TO FLOOD"); return; }
   mana -= fcost; sfx_flood(); tev |= 8; shk = 10; st_flood++;
   floor_changed_batch(left, top, changed, (u8)(r * 2 + 3));
-  for (y = (s8)cy - r - 1; y <= (s8)cy + r + 1; y++) for (x = (s8)cx - r - 1; x <= (s8)cx + r + 1; x++)
-    if (x >= 0 && y >= 0 && x < W && y < H) draw_cell(x, y); }
+  draw_terrain_batch(left, top, changed, (u8)(r * 2 + 3)); }
   pdirty = 1;
   say(drowned ? "FLOOD: BERRIES WASHED AWAY" : "FLOOD: GROUND LOWERED");
 }

@@ -26,6 +26,7 @@ test: check-eye-floor-bake
 	python3 tools/test_eye_pool_layout.py
 	python3 tools/test_eye_bearing.py
 	python3 tools/test_eye_footprint_dedup.py
+	python3 tools/test_sparse_terrain_redraw.py
 	python3 tools/test_eye_affine_slots.py
 	python3 tools/test_eye_projection.py
 	$(HOSTCC) -std=c99 -Wall -Wextra -Werror -pedantic -Isrc tools/test_scout_map_axis.c -o build/test_scout_map_axis
