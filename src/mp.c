@@ -140,7 +140,7 @@ static void mp_eye(void) {
   eye_scene(fa, px[local], py[local], vi[local], 0, 0);
   eye_compass(fa, (u8)(px[local] >> 8), (u8)(py[local] >> 8), (u8)(vi[local] < MAXA && ant[vi[local]].carry));
   emsgt = 0;
-  eye_panel(vi[local], hp[local], 0, px[local], py[local], fa);
+  eye_panel(vi[local], hp[local], 0, px[local], py[local], fa, 0);
   ps(1, 16, local ? "P2 " : "P1 ", 13);
   vsync(); eye_arm(m7t[0]); oam_flush(); eye_tab = m7t[0]; eye_irq_on(1);
   BG2CNT = 0x8000 | (22 << 8) | (2 << 2) | 3 | 0x80;
@@ -274,7 +274,7 @@ static void mp_eye(void) {
     eye_scene(fa, px[local], py[local], vi[local], bite_cd[local] ? 4 : 0, bob);
     if (!(frc & 3)) {
       eye_compass(fa, (u8)(px[local] >> 8), (u8)(py[local] >> 8), (u8)(vi[local] < MAXA && ant[vi[local]].carry));
-      eye_panel(vi[local], hp[local], held_scent[local], px[local], py[local], fa);
+      eye_panel(vi[local], hp[local], held_scent[local], px[local], py[local], fa, 0);
       ps(1, 16, local ? "P2 " : "P1 ", 13);
       if (vi[other] < MAXA) eye_aux_mark(fa,
           (s16)ant[vi[other]].x - (s16)(px[local] >> 8),

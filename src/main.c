@@ -2293,6 +2293,11 @@ static void pano_init(void) {                          // skyline on BG0: tiles 
 // floor as scaled sprites with shadows, sorted by distance. Sprites share 16 scale steps x 2 (flipped) affine matrices,
 // so there is no limit of 32 things on screen.
 static u8 vok(u8 i) { return i < MAXA ? (ant[i].alive && ant[i].team == 0) : qhp[0] > 0; }
+// A flood can outpace the ant's assigned simulation slice. Do not
+// hand the camera to an ant that is already standing in water.
+static u8 eye_viewable(u8 i) {
+  return vok(i) && (i == MAXA || hgt[ant[i].y][ant[i].x]);
+}
 // Slots MAXA and 0 are adjacent; MAXA is the queen's observation slot.
 // Return the current view unchanged if there is no other valid target.
 static u8 eye_next_view(u8 vi) {
@@ -2300,7 +2305,7 @@ static u8 eye_next_view(u8 vi) {
   do {
     next = next == MAXA ? 0 : (u8)(next + 1);
     if (next == vi) return vi;
-  } while (!vok(next));
+  } while (!eye_viewable(next));
   return next;
 }
 
@@ -2711,7 +2716,7 @@ static void classic_outcome_tick(void);          // shared by the map and both A
 static u32 eye_panel_last;
 static const char *eye_panel_hint;
 static u8 eye_panel_ink;
-static void eye_panel(u8 vi, u8 php, u8 scent, s32 px, s32 py, u8 fa) {
+static void eye_panel(u8 vi, u8 php, u8 scent, s32 px, s32 py, u8 fa, u8 chase) {
   static const char *const WARN[8] = {
     0, "WORLD EDGE - TURN BACK", "WATER AHEAD - TURN", "CLIFF AHEAD - TURN", 0,
     "RED QUEEN AHEAD - \1 BITE", "ENEMY AHEAD - \1 BITE", 0
@@ -2738,7 +2743,7 @@ static void eye_panel(u8 vi, u8 php, u8 scent, s32 px, s32 py, u8 fa) {
   // shoreline or expired notice can change the guide without moving.
   {
     u32 state = (u32)php | ((u32)stock[0] << 8) | ((u32)mana << 16) |
-                ((u32)(carry | (active << 1) | ((vi < MAXA) << 2) | ((mp_on == 2) << 3)) << 24);
+                ((u32)(carry | (active << 1) | ((vi < MAXA) << 2) | ((mp_on == 2) << 3) | ((!!chase) << 4)) << 24);
     if (eye_panel_valid && state == eye_panel_last && hint == eye_panel_hint && ink == eye_panel_ink) return;
     eye_panel_last = state; eye_panel_hint = hint; eye_panel_ink = ink; eye_panel_valid = 1;
   }
@@ -2750,7 +2755,7 @@ static void eye_panel(u8 vi, u8 php, u8 scent, s32 px, s32 py, u8 fa) {
   ps(22, 16, "HELD", 2); pc(27, 16, carry ? '1' : '0', carry ? 2 : 15);
   psx(1, 17, hint, ink);
   if (active) {
-    ps(1, 18, "D PAD WALK/TURN  \3\4 SIDESTEP", 10);
+    ps(1, 18, chase ? "D PAD WALK/TURN  \6+LR ORBIT" : "D PAD WALK/TURN  \3\4 SIDESTEP", 10);
     ps(1, 19, "\1 BITE  \2 SCENT  \6 ANT  \5 MAP", 10);
   } else if (vi < MAXA) {
     ps(1, 18, "RETURNING TO THE COLONY...", 10);
@@ -2778,7 +2783,7 @@ static void eye(void) {                              // play as one of your ants
   EyeOrbit orbit = {0,0}; u8 chase = O(O_EYEVIEW) == 0;
   tev |= 16; ach_get(7);
   for (i = 0; i < 16; i++) pic[i] = BGPAL[112 + i];
-  for (i = 0; i < MAXA; i++) if (vok(i)) { d = (u8)(dist(ant[i].x, cx) + dist(ant[i].y, cy)); if (d < best) { best = d; vi = i; } }
+  for (i = 0; i < MAXA; i++) if (eye_viewable(i)) { d = (u8)(dist(ant[i].x, cx) + dist(ant[i].y, cy)); if (d < best) { best = d; vi = i; } }
   if (vi < MAXA) { px = (s32)ant[vi].x * 256 + 128; py = (s32)ant[vi].y * 256 + 128; a16 = (u16)((ant[vi].fl ? 128 : 0) << 8); eye_ctl = vi; }
   else { px = (s32)nestx[0] * 256 + 128; py = (s32)nesty[0] * 256 + 128; a16 = 192 << 8; }
   vang = (u8)(a16 >> 8);
@@ -2793,7 +2798,7 @@ static void eye(void) {                              // play as one of your ants
   fa = (u8)(a16 >> 8);
   eye_solo_render(m7t[0], fa, px, py, vi, 0, 0, 0, chase, 0, 0);
   eye_compass(fa, (u8)(px >> 8), (u8)(py >> 8), (u8)(vi < MAXA && ant[vi].carry)); emsgt = 0;
-  esay(vi < MAXA ? "FIND FOOD % - RETURN HOME $" : "NO WORKERS LEFT: JUST LOOK", 2); eye_panel(vi, php, 0, px, py, fa);
+  esay(vi < MAXA ? "FIND FOOD % - RETURN HOME $" : "NO WORKERS LEFT: JUST LOOK", 2); eye_panel(vi, php, 0, px, py, fa, chase);
   while (joy()) vsync();
   vsync(); eye_arm(m7t[0]); oam_flush(); eye_tab = m7t[0]; eye_irq_on(1);
   BG2CNT = 0x8000 | (22 << 8) | (2 << 2) | 3 | 0x80;
@@ -2807,8 +2812,7 @@ static void eye(void) {                              // play as one of your ants
     oam_flush();
     if (!(frc & 3)) {
       eye_compass((u8)(fa + orbit.offset), (u8)(px >> 8), (u8)(py >> 8), (u8)(vi < MAXA && ant[vi].carry));
-      eye_panel(vi, php, scent, px, py, fa);
-      if (chase && !dead && vi < MAXA) ps(1, 18, "D PAD WALK/TURN  \6+LR ORBIT", 10);
+      eye_panel(vi, php, scent, px, py, fa, chase);
     }   // text while the screen is not drawn
     frc++;
     BGPAL[97] = ant_water_shimmer(frc, 2); BGPAL[98] = ant_water_shimmer(frc, 3);   // water ripples

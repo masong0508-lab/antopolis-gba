@@ -92,6 +92,7 @@ jobs:
           python3 -u tools/test_eye_observer_rom.py build/empire-ants.gba build/empire-ants.elf "$CORE" build/link-smoke/eye-observer 2>build/link-smoke/eye-observer-serial.log
           python3 -u tools/test_eye_missions.py build/empire-ants.gba "$CORE" --out build/link-smoke/eye-missions 2>build/link-smoke/eye-missions-serial.log
           python3 -u tools/test_eye_bite_clearance_rom.py build/empire-ants.gba build/empire-ants.elf "$CORE" build/link-smoke/bite-clearance 2>build/link-smoke/bite-clearance-serial.log
+          python3 -u tools/test_eye_dry_pilot_rom.py build/empire-ants.gba build/empire-ants.elf "$CORE" build/link-smoke/dry-pilot 2>build/link-smoke/dry-pilot-serial.log
           python3 -u tools/test_player_flood_rom.py build/empire-ants.gba build/empire-ants.elf "$CORE" build/link-smoke/player-flood 2>build/link-smoke/player-flood-serial.log
           python3 -u tools/test_eye_terrain.py build/empire-ants.gba "$CORE" --elf build/empire-ants.elf --out build/link-smoke/eye-terrain 2>build/link-smoke/eye-terrain-serial.log
       - name: Show Python errors from the emulator logs

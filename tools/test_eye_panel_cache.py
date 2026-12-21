@@ -35,7 +35,7 @@ static void ov_fill(u16 t,u8 p,u8 y0,u8 y1){
 }
 /* PANEL */
 static u8 live[MAXA + 1];
-static u8 vok(u8 i){assert(i <= MAXA); return live[i];}
+static u8 eye_viewable(u8 i){assert(i <= MAXA); return live[i];}
 /* NEXT_VIEW */
 int main(void){
   live[MAXA]=1;
@@ -52,19 +52,26 @@ int main(void){
   assert(eye_next_view(MAXA)==MAXA);
 
   u16 expected[128]; u32 misses=0;
-  for(u16 i=0;i<2048;i++){
+  for(u16 i=0;i<4096;i++){
     u8 ant_id=(i&1)?0:MAXA, hp=(i>>1)&3, scent=(i>>2)&1;
     ant[0].alive=(i>>3)&1; ant[0].carry=(i>>4)&1; actual_ahead=(i>>5)&7;
     qhp[0]=!(i&16); ehas_f=(i>>8)&1; emsgt=(i>>9)&1; emsgc=(i>>10)&1?13:8;
     mana=(u8)((i*17u)%100u); stock[0]=(u8)((i*41u)%100u); mp_on=(i>>10)&1?2:1;
     emsg=i&2?"SPLASH":"BERRIES HOME";
-    eye_panel(ant_id,hp,scent,0,0,0); memcpy(expected,bg+512,sizeof expected);
-    writes=0; eye_panel(ant_id,hp,scent,0,0,0); assert(!writes);
+    eye_panel(ant_id,hp,scent,0,0,0,(i>>11)&1); memcpy(expected,bg+512,sizeof expected);
+    writes=0; eye_panel(ant_id,hp,scent,0,0,0,(i>>11)&1); assert(!writes);
     assert(!memcmp(expected,bg+512,sizeof expected));
-    eye_panel_valid=0; eye_panel(ant_id,hp,scent,0,0,0);
+    eye_panel_valid=0; eye_panel(ant_id,hp,scent,0,0,0,(i>>11)&1);
     assert(writes>=128 && !memcmp(expected,bg+512,sizeof expected)); misses++;
     for(u16 cell=0;cell<512;cell++) assert(bg[cell]==0);
   }
+  ant[0].alive=1; eye_panel_valid=0; writes=0;
+  eye_panel(0,3,0,0,0,0,0);
+  assert(bg[18*32+18] == (3u|(10u<<8))); // shoulder sidestep icon
+  writes=0; eye_panel(0,3,0,0,0,0,1);
+  assert(writes>=128 && bg[18*32+18] == (6u|(10u<<8))); // Select orbit icon
+  writes=0; eye_panel(0,3,0,0,0,0,1);
+  assert(!writes);
   printf("Eye HUD: %lu dirty panel states, stable refresh writes zero, forced redraw exact\n",(unsigned long)misses);
   return 0;
 }
