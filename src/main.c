@@ -2086,10 +2086,16 @@ IWRAM static void m7_project(M7 *t, u8 ang, s16 fx, s16 fy, u8 chase) {
 static void m7_build(M7 *t, u8 ang, s16 fx, s16 fy) { m7_project(t, ang, fx, fy, 0); }
 // the VBlank interrupt re-arms the HBlank DMAs every frame, even when a frame of game work runs long (no torn frames)
 static const M7 *volatile eye_tab;
+static volatile u16 eye_pano_scroll[2];
+static volatile u8 eye_solo_sky;
+static u16 eye_sky_offset(u8 angle) { return (u16)(angle * 5 + (angle >> 2)); }
 IWRAM static void eye_irq(void) {
   u16 f = (u16)(IO16(0x202) & IO16(0x200));
   if ((f & 1) && eye_tab) {
     const M7 *t = eye_tab;
+    // Use the same completed pose for the entire visible frame, even
+    // when the producer finishes late. Other views own BG0 themselves.
+    if (eye_solo_sky) BG0HOFS = eye_pano_scroll[t != m7t[0]];
     DMAR(0, 8) = 0; DMAR(1, 8) = 0; DMAR(2, 8) = 0;
     *(volatile u32 *)0x04000020 = t[0].ab; *(volatile u32 *)0x04000024 = t[0].cd;
     *(volatile u32 *)0x04000028 = (u32)t[0].x; *(volatile u32 *)0x0400002C = (u32)t[0].y;
@@ -2103,7 +2109,7 @@ IWRAM static void eye_irq(void) {
 static void eye_irq_on(u8 on) {
   IO16(0x208) = 0;
   if (on) { *(volatile u32 *)0x03007FFC = (u32)eye_irq; IO16(0x200) = 1; IO16(0x04) = (u16)(IO16(0x04) | 8); IO16(0x208) = 1; }
-  else { IO16(0x200) = 0; IO16(0x04) = (u16)(IO16(0x04) & ~8); eye_tab = 0; }
+  else { IO16(0x200) = 0; IO16(0x04) = (u16)(IO16(0x04) & ~8); eye_tab = 0; eye_solo_sky = 0; }
 }
 static void m7_sky(M7 *t) { u8 y, slot = m7_plane_slot(t); if (slot < 2) m7_plane_key[slot].lens = 0; for (y = 0; y < 161; y++) { t[y].ab = t[y].cd = 0; t[y].x = t[y].y = SKYC; } }
 static void eye_arm(const M7 *t) {                    // call right after vsync(): line 0 by hand, lines 1.. by HBlank DMA
@@ -2844,10 +2850,11 @@ static void eye(void) {                              // play as one of your ants
   eye_compass(fa, (u8)(px >> 8), (u8)(py >> 8), (u8)(vi < MAXA && ant[vi].carry)); emsgt = 0;
   esay(vi < MAXA ? "FIND FOOD % - RETURN HOME $" : "NO WORKERS LEFT: JUST LOOK", 2); eye_panel(vi, php, 0, px, py, fa, chase);
   while (joy()) vsync();
+  eye_solo_sky = 1; eye_pano_scroll[0] = eye_sky_offset(fa);
   vsync(); eye_arm(m7t[0]); oam_flush(); eye_tab = m7t[0]; eye_irq_on(1);
   BG2CNT = 0x8000 | (22 << 8) | (2 << 2) | 3 | 0x80;
   BLDCNT = 0x2044;
-  BG0CNT = 3 | (27 << 8); BG0HOFS = (u16)(fa * 5 + (fa >> 2)); BG0VOFS = 0;
+  BG0CNT = 3 | (27 << 8); BG0HOFS = eye_pano_scroll[0]; BG0VOFS = 0;
   DISPCNT = 0x1741;
   prev = joy();
   for (;;) {
@@ -2974,8 +2981,8 @@ static void eye(void) {                              // play as one of your ants
     cur = eye_tab == m7t[0] ? 1 : 0;
     eye_solo_render(m7t[cur], fa, px, py, vi, jaw > 3 ? (u8)(7 - jaw) : jaw, bob,
                     moving, chase, orbit.offset, hurt > 30 ? ((frc & 2) ? 24 : -24) : 0);
+    eye_pano_scroll[cur] = eye_sky_offset((u8)(fa + orbit.offset));
     eye_tab = m7t[cur];
-    { u8 ca = (u8)(fa + orbit.offset); BG0HOFS = (u16)(ca * 5 + (ca >> 2)); }
   }
   eye_irq_on(0); vsync();
   DMAR(0, 8) = 0; DMAR(1, 8) = 0; DMAR(2, 8) = 0;

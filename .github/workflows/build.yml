@@ -89,6 +89,7 @@ jobs:
           python3 -u tools/test_campaign_menu.py build/empire-ants.gba "$CORE" --out build/link-smoke/campaign 2>build/link-smoke/campaign-serial.log
           python3 -u tools/test_colony_hud.py build/empire-ants.gba "$CORE" --out build/link-smoke/colony-hud 2>build/link-smoke/colony-hud-serial.log
           python3 -u tools/test_eye_orbit_rom.py build/empire-ants.gba build/empire-ants.elf "$CORE" build/link-smoke/eye-orbit 2>build/link-smoke/eye-orbit-serial.log
+          python3 -u tools/test_eye_synced_sky_rom.py build/empire-ants.gba build/empire-ants.elf "$CORE" --out build/link-smoke/eye-sync-sky 2>build/link-smoke/eye-sync-sky-serial.log
           python3 -u tools/test_eye_observer_rom.py build/empire-ants.gba build/empire-ants.elf "$CORE" build/link-smoke/eye-observer 2>build/link-smoke/eye-observer-serial.log
           python3 -u tools/test_eye_missions.py build/empire-ants.gba "$CORE" --out build/link-smoke/eye-missions 2>build/link-smoke/eye-missions-serial.log
           python3 -u tools/test_eye_bite_clearance_rom.py build/empire-ants.gba build/empire-ants.elf "$CORE" build/link-smoke/bite-clearance 2>build/link-smoke/bite-clearance-serial.log
