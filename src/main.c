@@ -322,6 +322,8 @@ static void vsync(void) { while (VCOUNT >= 160); while (VCOUNT < 160); music_upd
 // ---------- sprites (shadow OAM, copied in VBlank) ----------
 typedef u32 __attribute__((may_alias)) u32a;   // a word read of byte arrays
 static u16 oam[128 * 4] __attribute__((aligned(4)));   // word aligned for the DMA copy below
+static u8 eye_tail_live = 128;  // uncertain on entry; thereafter an exact visible prefix
+
 static void spr(u8 s, int x, int y, u8 tile, u8 pal, u8 pri, u8 flip) {
   oam[s * 4] = (u16)(y & 0xFF); oam[s * 4 + 1] = (u16)((x & 0x1FF) | (flip ? 0x1000 : 0));
   oam[s * 4 + 2] = (u16)(tile | (pri << 10) | (pal << 12));
@@ -2109,7 +2111,7 @@ IWRAM static void eye_irq(void) {
 static void eye_irq_on(u8 on) {
   IO16(0x208) = 0;
   if (on) { *(volatile u32 *)0x03007FFC = (u32)eye_irq; IO16(0x200) = 1; IO16(0x04) = (u16)(IO16(0x04) | 8); IO16(0x208) = 1; }
-  else { IO16(0x200) = 0; IO16(0x04) = (u16)(IO16(0x04) & ~8); eye_tab = 0; eye_solo_sky = 0; }
+  else { IO16(0x200) = 0; IO16(0x04) = (u16)(IO16(0x04) & ~8); eye_tab = 0; eye_solo_sky = 0; eye_tail_live = 128; }
 }
 static void m7_sky(M7 *t) { u8 y, slot = m7_plane_slot(t); if (slot < 2) m7_plane_key[slot].lens = 0; for (y = 0; y < 161; y++) { t[y].ab = t[y].cd = 0; t[y].x = t[y].y = SKYC; } }
 static void eye_arm(const M7 *t) {                    // call right after vsync(): line 0 by hand, lines 1.. by HBlank DMA
@@ -2666,14 +2668,18 @@ static void eye_render(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob,
     case 7: m = scb_of(sc * 2); espr(xx, yg - (8 * SCB[m] >> 8) - (30 - o->b) / 2, o->a, 3, 0, m); break;
     }
   }
-  // Emitted slots already have a fresh attribute 0. Clear only the
-  // unused tail, four strides at a time, without touching affine terms.
-  u16 *p = oam + 4 * eslot;
-  u16 left = (u16)(128u - eslot);
-  for (; left >= 4; left -= 4, p += 16) {
-    p[0] = p[4] = p[8] = p[12] = 0x200;
+  // Emitted slots already have a fresh attribute 0.
+  // Slots beyond the previous frame's prefix are already hidden. Clear
+  // only the newly retired ones without touching affine parameters.
+  if (eslot < eye_tail_live) {
+    u16 *p = oam + 4 * eslot;
+    u16 left = (u16)(eye_tail_live - eslot);
+    for (; left >= 4; left -= 4, p += 16) {
+      p[0] = p[4] = p[8] = p[12] = 0x200;
+    }
+    for (; left; --left, p += 4) *p = 0x200;
   }
-  for (; left; --left, p += 4) *p = 0x200;
+  eye_tail_live = eslot;
 }
 static void eye_scene(u8 fa, s32 ux, s32 uy, u8 vi, u8 jaw, u8 bob) {
   eye_render(fa, ux, uy, vi, jaw, bob, 0, ux, uy, fa, 0);
