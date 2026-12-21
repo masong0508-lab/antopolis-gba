@@ -1474,18 +1474,19 @@ static void offering(void) {
 }
 static void flood(void) {
   s8 x, y;
-  u8 drowned = 0, changed[7] = {0};
+  u8 drowned = 0, lowered = 0, changed[7] = {0};
   if (mana < fcost) { sfx_deny(); say(fcost == 4 ? "FLOOD NEEDS 4 AP" : "FLOOD NEEDS 8 AP"); return; }
-  mana -= fcost; sfx_flood(); tev |= 8; shk = 10; st_flood++;
   { s8 r = (s8)(cht[20] ? 2 : 1);
   s16 left = (s16)cx - r - 1, top = (s16)cy - r - 1;
   for (y = (s8)cy - r; y <= (s8)cy + r; y++) for (x = (s8)cx - r; x <= (s8)cx + r; x++)
     if (x >= 0 && y >= 0 && x < W && y < H && hgt[y][x] && !is_nest(x, y)) {
-      hgt[y][x]--;
+      hgt[y][x]--; lowered = 1;
       if (TERRAIN_FOOD_DROWNED(hgt[y][x], food[y][x])) drowned = 1;
       food[y][x] = (u8)TERRAIN_FOOD_AFTER(hgt[y][x], food[y][x]);
       changed[y-top] |= (u8)(1u << (x-left));
     }
+  if (!lowered) { sfx_deny(); say("NO LAND TO FLOOD"); return; }
+  mana -= fcost; sfx_flood(); tev |= 8; shk = 10; st_flood++;
   floor_changed_batch(left, top, changed, (u8)(r * 2 + 3));
   for (y = (s8)cy - r - 1; y <= (s8)cy + r + 1; y++) for (x = (s8)cx - r - 1; x <= (s8)cx + r + 1; x++)
     if (x >= 0 && y >= 0 && x < W && y < H) draw_cell(x, y); }
