@@ -63,7 +63,7 @@ int main(void){
 }
 """
 # Preserve order: helpers use the same map guards as shipping draw cells.
-lines=[fn(n) for n in ("dist","inwin","draw_dec_at","sstate","draw_cell")]
+lines=[fn(n) for n in ("dist","inwin","draw_dec_at","sstate","draw_cell_visible","draw_cell")]
 lines[1]=lines[1].replace("{","{ checked++;",1)
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/"test.c";bin=Path(d)/"proof"

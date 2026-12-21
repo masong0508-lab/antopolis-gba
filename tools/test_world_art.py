@@ -89,7 +89,7 @@ assert 13 in tile_at(3, 2)[2]
 assert 9 in tile_at(3, 18)[5]
 world = Path("src/main.c").read_text()
 assert "h * 81 + c" in world and "draw_around(u8 x, u8 y)" in world
-assert "draw_cell(x, y)" in world and "BGMAP0" in world
+assert "draw_cell_visible(x, y)" in world and "BGMAP0" in world
 print("GBA world fruit art PASS: two legible 8x8 tiles, unchanged 104-word DECO atlas")
 # Reconstruct the nine 8x8 pieces of the 24x24 nest mound from the
 # art generator's own geometry. This is pure Python, no Pillow needed.

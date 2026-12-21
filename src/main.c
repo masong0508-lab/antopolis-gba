@@ -834,9 +834,9 @@ static u8 sstate(u8 h, s8 x, s8 y) {              // how one side of a cell at l
 }
 static void floor_changed_batch(s16 left, s16 top, const u8 *changed, u8 side);
 static void floor_changed(u8 x, u8 y);           // update a changed cell only when the first-person floor is active
-static void draw_cell(u8 x, u8 y) {
+// Camera rectangle loops already established that the ring slot is visible.
+static void draw_cell_visible(u8 x, u8 y) {
   u8 h; u16 c, index;
-  if (!inwin(x, y)) return;
   index = (u16)((y & 31) * 32 + (x & 31));
   /* The tile ring is wider/taller than the visible map. At a right or
      bottom edge it includes padding outside the actual world. Never
@@ -855,6 +855,7 @@ static void draw_cell(u8 x, u8 y) {
     (11 << 12) | world_interior_flip(h, (u8)c, x, y));
   draw_dec_at(x, y, index);
 }
+static void draw_cell(u8 x, u8 y) { if (inwin(x, y)) draw_cell_visible(x, y); }
 // The overhead tile only depends on its own height and four cardinal
 // neighbors. Paint those cells once, using the damage's final bitmap.
 static void draw_terrain_batch(s16 left, s16 top, const u8 *changed, u8 side) {
@@ -1397,7 +1398,7 @@ static void scroll_step(void) {                    // glide to the camera target
 }
 static void win_row(u8 y) {
   u8 x;
-  for (x = wx0; x < (u8)(wx0 + 32); x++) draw_cell(x, y);
+  for (x = wx0; x < (u8)(wx0 + 32); x++) draw_cell_visible(x, y);
 }
 static void win_all(void) {
   u8 y;
@@ -1420,7 +1421,7 @@ static void win_sync(void) {
   if (tx == ox) start = end;
   for (y = ty; y < (u8)(ty + 32); y++) {
     if ((u8)(y - oy) >= 32) win_row(y);
-    else for (x = start; x < end; x++) draw_cell(x, y);
+    else for (x = start; x < end; x++) draw_cell_visible(x, y);
   }
 }
 static void place_px(u8 s, u8 tile, u8 pal, int px, int py, u8 flip) {

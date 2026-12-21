@@ -29,7 +29,7 @@ static u8 mw,mh,wx0,wy0,emode,nestx[2],nesty[2];
 static s16 scx,scy;
 static u8 hgt[96][128],food[96][128],ph[96][128];
 static u16 BGMAP0[1024],BGMAP2[1024];
-static unsigned draws;
+static unsigned draws, win_checks;
 static u16 world_interior_flip(u8 h,u8 c,u8 x,u8 y) {
   return (u16)(c ? 0 : ((h+x+y)&3u)<<10);
 }
@@ -68,9 +68,9 @@ int main(void) {
       unsigned ty=k%4==0?(unsigned)H-17u:k%4==1?0u:next()%((unsigned)H-16u);
       unsigned dx=ox>tx?ox-tx:tx-ox,dy=oy>ty?oy-ty:ty-oy;
       unsigned overlap=(dx<32?32-dx:0)*(dy<32?32-dy:0);
-      scx=(s16)(tx*8);scy=(s16)(ty*8);draws=0;win_sync();
+      scx=(s16)(tx*8);scy=(s16)(ty*8);draws=win_checks=0;win_sync();
       assert(wx0==tx&&wy0==ty);
-      assert(draws==1024-overlap);
+      assert(draws==1024-overlap); assert(!win_checks);
       check_padding();
       memcpy(a,BGMAP0,sizeof a);memcpy(b,BGMAP2,sizeof b);
       memset(BGMAP0,0xFF,sizeof BGMAP0);memset(BGMAP2,0xFF,sizeof BGMAP2);
@@ -79,12 +79,12 @@ int main(void) {
       ++cases;
     }
   }
-  printf("GBA tile ring: %u camera moves match full redraw; exact exposed-cell budget and padding PASS\n",cases);
+  printf("GBA tile ring: %u camera moves match full redraw; exact exposed-cell budget, zero redundant window checks, padding PASS\n",cases);
   return 0;
 }
 """
-draw=grab("draw_cell").replace("{","{ ++draws;",1)
-program=fixture+grab("dist")+grab("inwin")+grab("draw_dec_at")+grab("draw_dec")+grab("sstate")+draw+grab("win_row")+grab("win_all")+grab("win_sync")+tests
+draw=grab("draw_cell_visible").replace("{","{ ++draws;",1)
+program=fixture+grab("dist")+grab("inwin").replace("{","{ ++win_checks;",1)+grab("draw_dec_at")+grab("draw_dec")+grab("sstate")+draw+grab("win_row")+grab("win_all")+grab("win_sync")+tests
 with tempfile.TemporaryDirectory() as tmp:
     src=Path(tmp)/"ring.c"; exe=Path(tmp)/"ring"
     src.write_text(program)
