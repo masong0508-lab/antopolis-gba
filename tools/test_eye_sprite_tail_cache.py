@@ -1,1 +1,56 @@
-}«Z•IÚnW­¡ÊÞj×¿¶jn*wí©í³økø"·ø§uìe¡ÉŠWžÆ+-°	è¶«‚+i®‡²Ëzk-¡·«ºyâž§¶¬­êh²+h¯*+¶¥¡ÉŠW¦k&Þ²Ö¥xŒ„½ÕÍÈ½‰¥¸½•¹ØÁåÑ¡½¸Ì(ˆˆ‰½µÁ¥±”ÁÉ½‘ÕÑ¥½¸Ñ…¥°™É…µ•¹Ð°…Õ‘¥Ð•á…ÐÍ¡…‘½Ü=4…¹ÝÉ¥Ñ”½Õ¹ÑÌ¸ˆˆˆ)™É½´Á…Ñ¡±¥ˆ¥µÁ½ÉÐA…Ñ )¥µÁ½ÉÐ½Ì°É”°ÍÕ‰ÁÉ½•ÍÌ()É½½Ð€ôA…Ñ ¡}}™¥±•}|¤¹É•Í½±Ù” ¤¹Á…É•¹ÑÍlÅt)ÍÉŒ€ô€¡É½½Ð€¼€ÍÉŒ½µ…¥¸¹Œœ¤¹É•…‘}Ñ•áÐ ¤)™É…µ•¹Ð€ôÍÉŒ¹ÍÁ±¥Ð œ¼¼µ¥ÑÑ•Í±½ÑÌ…±É•…‘ä¡…Ù”„™É•Í …ÑÑÉ¥‰ÕÑ”€À¸œ°€Ä¥lÅt¹ÍÁ±¥Ð q¹ôœ°€Ä¥lÁt)™É…µ•¹Ð€ô™É…µ•¹Ñm™É…µ•¹Ð¹¥¹‘•à q¸œ¤¬Äét)‘•°€ôÉ”¹Í•…É ¡ÈyÍÑ…Ñ¥ŒÔà•å•}Ñ…¥±}±¥Ù•qÌ¨ô¸¨üìœ±ÍÉŒ±É”¹4¤)ÍÑ…Ñ”€ô‘•°¹É½ÕÀ À¤¥˜‘•°•±Í”€ÍÑ…Ñ¥ŒÔà•å•}Ñ…¥±}±¥Ù”ìœ(Œ½Õ¹ÐÑ¡”ÁÉ½‘ÕÑ¥½¸ÍÑ½É•Ì°É•Ñ…¥¹¥¹œ•… Ñ…É•Ð…¹Ù…±Õ”¸Q¡”™½ÕÈ´(ŒÝ…ä¡…¥¹•…ÍÍ¥¹µ•¹Ð¥¸Ñ¡”½±Á…Ñ ¥ÌÉ•Á±…•‰ä„¡•±Á•ÈÁ•ÈÍÑ½É”¸)™É…µ•¹Ð€ô™É…µ•¹Ð¹É•Á±…” ˆ©À€ô€ÁàÈÀÀìˆ°€‰±•…È ©À¤ìˆ¤)™É…µ•¹Ð€ôÉ”¹ÍÕˆ¡Èœ¡À üéqmq­qt¤ü üéqÌ¨õqÌ©Áqmq­qt¤¨¥qÌ¨õqÌ¨ÁàÈÀÀìœ°(€€€€€€€€€€€€€€€€€±…µ‰‘„´è€œ€œ¹©½¥¸¡˜±•…È¡íÌ¹ÍÑÉ¥À ¤¥˜Ì¹ÍÑÉ¥À ¤€„ô€‰Àˆ•±Í”€ˆ©À‰ô¤ìœ™½ÈÌ¥¸µlÅt¹ÍÁ±¥Ð œôœ¤¤°™É…µ•¹Ð¤)½‘”€ôÈˆˆˆ(¥¹±Õ‘”€ñÍÑ‘¥¹Ð¹ ø(¥¹±Õ‘”€ñÍÑ‘¥¼¹ ø(¥¹±Õ‘”€ñ…ÍÍ•ÉÐ¹ ø(¥¹±Õ‘”€ñÍÑÉ¥¹œ¹ ø)ÑåÁ•‘•˜Õ¥¹ÐÄÙ}ÐÔÄØì)ÑåÁ•‘•˜Õ¥¹Ðá}ÐÔàì)ÍÑ…Ñ¥ŒÔÄØ½…µlÔÄÉt°É•™lÔÄÉtì)ÍÑ…Ñ¥ŒÕ¹Í¥¹•ÍÑ½É•Ìì(‘•™¥¹”±•…È¡Ý½É¤‘¼ì€¡Ý½É¤€ô€ÁàÈÀÀì€¬­ÍÑ½É•ÌìôÝ¡¥±”€ À¤(ˆˆˆ€¬ÍÑ…Ñ”€¬€‰q¹ÍÑ…Ñ¥ŒÙ½¥Ñ…¥°¡Ôà•Í±½Ð¤íq¸ˆ€¬™É…µ•¹Ð€¬€‰q¹õq¸ˆ€¬Èˆˆˆ)ÍÑ…Ñ¥ŒÕ¹Í¥¹•É•¹‘•È¡Õ¹Í¥¹••¹¤ì(€€€Õ¹Í¥¹•¤°¨ì(€€€™½È€¡¤ôÀí¤ñ•¹í¤¬¬¤™½È¡¨ôÀí¨ðÌí¨¬¬¤½…µm¤¨Ð­©t€ôÉ•™m¤¨Ð­©tô¡ÔÄØ¤ ¡¤¨ÄÜ­¨¨Èä¥xÁàÍ…„¤ì(€€€™½È€¡¤õ•¹í¤ðÄÈàí¤¬¬¤É•™m¤¨ÑtôÁàÈÀÀì(€€€ÍÑ½É•ÌôÀìÑ…¥° ¡Ôà¥•¹¤ì(€€€…ÍÍ•ÉÐ …µ•µµÀ¡½…´±É•˜±Í¥é•½˜¡½…´¤¤¤ì(€€€É•ÑÕÉ¸ÍÑ½É•Ìì)ô)¥¹Ðµ…¥¸¡Ù½¥¤ì(€€€Õ¹Í¥¹•ÁÉ•Ø°¹½Ü°¤°‰•™½É”€ô€À°…™Ñ•È€ô€Àì(€€€™½È¡ÁÉ•ØôÀíÁÉ•ØðôÄÈàíÁÉ•Ø¬¬¤™½È¡¹½ÜôÀí¹½ÜðôÄÈàí¹½Ü¬¬¤ì(€€€€€€€™½È¡¤ôÀí¤ðÔÄÈí¤¬¬¤½…µm¥tõÉ•™m¥tô¡ÔÄØ¤¡¤¨ÐÄ¬ÌÌ¤ì(€€€€€€€•å•}Ñ…¥±}±¥Ù”ôÄÈàì(€€€€€€€…ÍÍ•ÉÐ¡É•¹‘•È¡ÁÉ•Ø¤ôôÄÈàµÁÉ•Ø¤ì(€€€€€€€Õ¹Í¥¹•½Õ¹ÐõÉ•¹‘•È¡¹½Ü¤ì(€€€€€€€‰•™½É”€¬ô€ÄÈàµ¹½Üì(€€€€€€€…™Ñ•È€¬ô½Õ¹Ðì(€€€€€€€…ÍÍ•ÉÐ¡½Õ¹Ðôô¡ÁÉ•Øù¹½ÜýÁÉ•Øµ¹½ÜèÀ¤¤ì(€€€ô(€€€ÁÉ¥¹Ñ˜ ‰9Pe=4è€ÄØØÐÄ½Õ¹ÐÁ…¥ÉÌì…±°€ÄÀÈÐ‰åÑ•Ì•á…Ð½¸•… ÑÉ…¹Í¥Ñ¥½¸ìÉ•‘Õ¹‘…¹Ðµ¡¥‘”ÝÉ¥Ñ•Ì€•Ô€´ø€•Õq¸ˆ±‰•™½É”±…™Ñ•È¤ì(€€€É•ÑÕÉ¸€Àì)ô(ˆˆˆ)‰Õ¥±€ôÉ½½Ð€¼€‰Õ¥±œ)‰Õ¥±¹µ­‘¥È¡•á¥ÍÑ}½¬õQÉÕ”¤)Œ€ô‰Õ¥±€¼€Ñ•ÍÑ}•å•}ÍÁÉ¥Ñ•}Ñ…¥±}…¡”¹ŒœìŒ¹ÝÉ¥Ñ•}Ñ•áÐ¡½‘”¤)•á”€ô‰Õ¥±€¼€Ñ•ÍÑ}•å•}ÍÁÉ¥Ñ•}Ñ…¥±}…¡”œ)ÍÕ‰ÁÉ½•ÍÌ¹ÉÕ¸¡m½Ì¹•¹Ù¥É½¸¹•Ð !=MQœ°Œœ¤°œµÍÑõŒääœ°œµ<Èœ°œµ]…±°œ°œµ]•áÑÉ„œ°œµ]•ÉÉ½Èœ±ÍÑÈ¡Œ¤°œµ¼œ±ÍÑÈ¡•á”¥t±¡•¬õQÉÕ”¤)ÍÕ‰ÁÉ½•ÍÌ¹ÉÕ¸¡mÍÑÈ¡•á”¥t±¡•¬õQÉÕ”¤(
+#!/usr/bin/env python3
+"""Compile production tail fragment, audit exact shadow OAM and write counts."""
+from pathlib import Path
+import os, re, subprocess
+
+root = Path(__file__).resolve().parents[1]
+src = (root / 'src/main.c').read_text()
+fragment = src.split('// Emitted slots already have a fresh attribute 0.', 1)[1].split('\n}', 1)[0]
+fragment = fragment[fragment.index('\n')+1:]
+decl = re.search(r'^static u8 eye_tail_live\s*=.*?;',src,re.M)
+state = decl.group(0) if decl else 'static u8 eye_tail_live;'
+# Count the production stores, retaining each target and value. The four-
+# way chained assignment in the old path is replaced by a helper per store.
+fragment = fragment.replace("*p = 0x200;", "clear(*p);")
+fragment = re.sub(r'(p(?:\[\d+\])?(?:\s*=\s*p\[\d+\])*)\s*=\s*0x200;',
+                  lambda m: ' '.join(f'clear({s.strip() if s.strip() != "p" else "*p"});' for s in m[1].split('=')), fragment)
+code = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <assert.h>
+#include <string.h>
+typedef uint16_t u16;
+typedef uint8_t u8;
+static u16 oam[512], ref[512];
+static unsigned stores;
+#define clear(word) do { (word) = 0x200; ++stores; } while (0)
+""" + state + "\nstatic void tail(u8 eslot) {\n" + fragment + "\n}\n" + r"""
+static unsigned render(unsigned end) {
+    unsigned i, j;
+    for (i=0;i<end;i++) for(j=0;j<3;j++) oam[i*4+j] = ref[i*4+j]=(u16)((i*17+j*29)^0x3aa);
+    for (i=end;i<128;i++) ref[i*4]=0x200;
+    stores=0; tail((u8)end);
+    assert(!memcmp(oam,ref,sizeof(oam)));
+    return stores;
+}
+int main(void) {
+    unsigned prev, now, i, before = 0, after = 0;
+    for(prev=0;prev<=128;prev++) for(now=0;now<=128;now++) {
+        for(i=0;i<512;i++) oam[i]=ref[i]=(u16)(i*41+33);
+        eye_tail_live=128;
+        assert(render(prev)==128-prev);
+        unsigned count=render(now);
+        before += 128-now;
+        after += count;
+        assert(count==(prev>now?prev-now:0));
+    }
+    printf("ANT EYE OAM: 16641 count pairs; all 1024 bytes exact on each transition; redundant-hide writes %u -> %u\n",before,after);
+    return 0;
+}
+"""
+build = root / 'build'
+build.mkdir(exist_ok=True)
+c = build / 'test_eye_sprite_tail_cache.c'; c.write_text(code)
+exe = build / 'test_eye_sprite_tail_cache'
+subprocess.run([os.environ.get('HOSTCC','cc'),'-std=c99','-O2','-Wall','-Wextra','-Werror',str(c),'-o',str(exe)],check=True)
+subprocess.run([str(exe)],check=True)

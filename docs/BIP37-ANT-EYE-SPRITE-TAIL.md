@@ -1,1 +1,5 @@
-}«Z•IÚnW­¡ÊŞj×¿¶jn*wí©í³økø"·ø§uìe¡ÉŠWÆ+-°	è¶«‚+i®‡²Ëzk-¡·«ºyâ§¶¬­êh²+h¯*+¶¥¡ÉŠW¦k&Ş²Ö¥xŒ¼¹½Ğ±•…È…±É•…‘äµ¡¥‘‘•¸9PeÍÁÉ¥Ñ•Ì)=¹”ÁÉ•Á…É•°Í¡…‘½Ü=4¡…Ì„­¹½İ¸Ù¥Í¥‰±”ÁÉ•™¥à¸±•…È½¹±ä¥ÑÌ)¹•İ±äÉ•Ñ¥É•Í±½ÑÌ°¹½Ğ…±°É•µ…¥¹¥¹œÍ±½ÑÌ•… ™É…µ”¸¹Ñ•É¥¹œ…™Ñ•È)„‘¥™™•É•¹Ğµ½‘”½¹Í•ÉÙ…Ñ¥Ù•±ä±•…ÉÌÑ¡”Ñ…¥°‰•™½É”¥¹É•µ•¹Ñ…°ÕÁ‘…Ñ•Ì¸)Q¡”…™™¥¹”İ½É‘Ì…¹™Õ±°¡…É‘İ…É”ÕÁ±½……É”Õ¹¡…¹•¸(
+# Do not clear already-hidden ANT EYE sprites
+Once prepared, shadow OAM has a known visible prefix. Clear only its
+newly retired slots, not all remaining slots each frame. Entering after
+a different mode conservatively clears the tail before incremental updates.
+The affine words and full hardware upload are unchanged.
